@@ -1,0 +1,21 @@
+# Variáveis de ambiente
+.env
+.env.*
+
+# Deploy / plataformas
+.vercel
+.netlify
+.firebase/
+
+# IDEs e editores
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Claude Code
+.claude/
