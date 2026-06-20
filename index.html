@@ -516,9 +516,16 @@ const USERS = {
 const VALID_USERS = new Set(['Leandro', 'Caroline', 'Adriana']);
 
 // ── BRUTE FORCE PROTECTION ────────────────────────────────────────────────────
-const _loginAttempts = { count: 0, lockedUntil: 0 };
+// Persiste em localStorage para sobreviver a refresh/reabrir aba
+const _loginAttempts = {
+  get count()       { return parseInt(localStorage.getItem('_la_count')  || '0'); },
+  set count(v)      { localStorage.setItem('_la_count',  v); },
+  get lockedUntil() { return parseInt(localStorage.getItem('_la_locked') || '0'); },
+  set lockedUntil(v){ localStorage.setItem('_la_locked', v); },
+  reset()           { localStorage.removeItem('_la_count'); localStorage.removeItem('_la_locked'); },
+};
 const MAX_ATTEMPTS   = 5;
-const LOCKOUT_MS     = 5 * 60 * 1000; // 5 minutos
+const LOCKOUT_MS     = 15 * 60 * 1000; // 15 minutos
 const MONTHS_PT = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho',
                    'Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 
@@ -573,16 +580,17 @@ async function doLogin() {
   const inputHash = await sha256(pwd);
   if (USERS[selectedLoginUser].pwHash !== inputHash) {
     _loginAttempts.count++;
+    document.getElementById('login-password').value = '';
     if (_loginAttempts.count >= MAX_ATTEMPTS) {
       _loginAttempts.lockedUntil = Date.now() + LOCKOUT_MS;
       _loginAttempts.count = 0;
-      showErr(err, 'Muitas tentativas. Aguarde 5 minutos.');
+      showErr(err, 'Muitas tentativas. Aguarde 15 minutos.');
     } else {
       showErr(err, `Senha incorreta. (${MAX_ATTEMPTS - _loginAttempts.count} tentativa(s) restante(s))`);
     }
     return;
   }
-  _loginAttempts.count = 0;
+  _loginAttempts.reset();
 
   currentUser = selectedLoginUser;
   isReadonly  = USERS[currentUser].readonly;
