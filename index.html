@@ -311,6 +311,7 @@
         <button onclick="changeMonth(-1)">&#8249;</button>
         <span id="month-label"></span>
         <button onclick="changeMonth(1)">&#8250;</button>
+        <button onclick="goToToday()" title="Voltar para o mês atual" style="font-size:.78rem;padding:4px 9px;">Hoje</button>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
         <select id="filter-who" class="btn-sm btn-outline" style="padding:6px 10px;font-size:.82rem;" onchange="applyFilters()">
@@ -723,6 +724,13 @@ function changeMonth(dir) {
   viewMonth += dir;
   if (viewMonth > 11) { viewMonth = 0; viewYear++; }
   if (viewMonth < 0)  { viewMonth = 11; viewYear--; }
+  renderAll();
+}
+
+function goToToday() {
+  const now = new Date();
+  viewMonth = now.getMonth();
+  viewYear  = now.getFullYear();
   renderAll();
 }
 
