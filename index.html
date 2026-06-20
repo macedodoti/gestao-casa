@@ -749,7 +749,7 @@ function renderSummary(expenses) {
   else { badge.style.display = 'none'; }
 
   // Botão "Pagar todos" só aparece quando há itens a pagar no filtro atual
-  const temAbertos = expenses.some(e => !e.paid);
+  const temAbertos = expenses.some(e => !e.paid && e.createdBy === currentUser);
   document.getElementById('btn-marcar-tudo').style.display = (!isReadonly && temAbertos) ? '' : 'none';
 
   // Próximo fechamento: dia 15 do mês sendo visualizado
@@ -1056,7 +1056,7 @@ async function replicarMes(id) {
     date:       novaDate,
     due_date:   novaDue,
     value:      e.value,
-    desc:       e.desc,
+    description: e.desc,
     split:      e.split,
     targets:    e.targets,
     categoria:  e.categoria || 'Outros',
