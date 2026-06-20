@@ -683,8 +683,10 @@ function calcDueDate(dateStr) {
   const d = new Date(dateStr + 'T00:00:00');
   let month = d.getMonth();
   let year  = d.getFullYear();
-  month += d.getDate() <= 15 ? 1 : 2;
-  if (month > 11) { year += Math.floor(month / 12); month = month % 12; }
+  if (d.getDate() > 15) {
+    month += 1;
+    if (month > 11) { year += 1; month = 0; }
+  }
   return `${year}-${String(month + 1).padStart(2, '0')}-15`;
 }
 
