@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self' https://*.googleapis.com https://*.gstatic.com https://*.firebaseio.com https://*.firestore.googleapis.com; script-src 'self' 'unsafe-inline' https://www.gstatic.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.firestore.googleapis.com;">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://cdn.jsdelivr.net;">
 <title>Gestão de Casa</title>
 <style>
   :root {
@@ -486,24 +486,20 @@
 
 <div class="toast" id="toast"></div>
 
-<!-- Firebase SDK -->
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<!-- Supabase SDK -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 
 <script>
-// ── FIREBASE CONFIG ────────────────────────────────────────────────────────────
-const firebaseConfig = {
-  apiKey: "REDACTED_FIREBASE_API_KEY",
-  authDomain: "REDACTED_FIREBASE_PROJECT.firebaseapp.com",
-  projectId: "REDACTED_FIREBASE_PROJECT",
-  storageBucket: "REDACTED_FIREBASE_PROJECT.firebasestorage.app",
-  messagingSenderId: "REDACTED_SENDER_ID",
-  appId: "1:REDACTED_SENDER_ID:web:778a908bbf9ea85542faf9",
-  measurementId: "G-G0H30C2DJL"
-};
-
-firebase.initializeApp(firebaseConfig);
-const db = firebase.firestore();
+// ── SUPABASE CONFIG ────────────────────────────────────────────────────────────
+// TODO: substitua pelos valores do seu projeto em https://supabase.com/dashboard
+const SUPABASE_URL  = 'https://REDACTED_PROJECT_REF.supabase.co';
+const SUPABASE_ANON = 'REDACTED_SUPABASE_ANON_KEY';
+try {
+  window.supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
+} catch(e) {
+  console.error('[Supabase] Erro na inicialização:', e);
+  showLogin();
+}
 
 // ── CONSTANTS ──────────────────────────────────────────────────────────────────
 // Senhas armazenadas como SHA-256. Para trocar uma senha, gere o hash da nova senha
@@ -533,17 +529,13 @@ let selectedLoginUser = null;
 let editingId = null;
 let pendingReceiptData = null;
 let allExpenses = [];
-let unsubscribeSnapshot = null;
 
 let viewMonth = new Date().getMonth();
 let viewYear  = new Date().getFullYear();
 
 // ── INIT ───────────────────────────────────────────────────────────────────────
-window.addEventListener('load', () => {
-  db.collection('expenses').limit(1).get()
-    .then(() => showLogin())
-    .catch(() => showLogin());
-});
+// Script está no final do body — DOM já está disponível, chama direto
+showLogin();
 
 function showLogin() {
   document.getElementById('loading-screen').style.display = 'none';
@@ -609,7 +601,7 @@ async function doLogin() {
 }
 
 function logout() {
-  if (unsubscribeSnapshot) { unsubscribeSnapshot(); unsubscribeSnapshot = null; }
+  supabase.removeAllChannels();
   currentUser = null;
   isReadonly  = false;
   selectedLoginUser = null;
@@ -625,18 +617,29 @@ function showErr(el, msg) {
   el.style.display = 'block';
 }
 
-// ── FIRESTORE SUBSCRIPTION ─────────────────────────────────────────────────────
-function subscribeExpenses() {
-  if (unsubscribeSnapshot) unsubscribeSnapshot();
-  unsubscribeSnapshot = db.collection('expenses')
-    .orderBy('date', 'desc')
-    .onSnapshot(snap => {
-      allExpenses = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-      renderAll();
-    }, err => {
-      console.error('Firestore error:', err);
-      showToast('Erro ao carregar dados.', 'error');
-    });
+// ── SUPABASE SUBSCRIPTION ──────────────────────────────────────────────────────
+async function subscribeExpenses() {
+  supabase.removeAllChannels();
+  const { data, error } = await supabase
+    .from('expenses')
+    .select('*')
+    .order('date', { ascending: false });
+  if (error) { showToast('Erro ao carregar dados.', 'error'); return; }
+  // Mapear snake_case → camelCase; paid permanece boolean (false=aberto, true=pago)
+  allExpenses = (data ?? []).map(e => ({
+    ...e,
+    desc:      e.description,
+    dueDate:   e.due_date,
+    createdBy: e.created_by,
+    createdAt: e.created_at,
+    updatedAt: e.updated_at,
+  }));
+  renderAll();
+
+  supabase.channel('expenses')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'expenses' },
+      () => subscribeExpenses())
+    .subscribe();
 }
 
 // ── DATA DE CORTE (DIA 15) ────────────────────────────────────────────────────
@@ -685,7 +688,7 @@ function getFiltered() {
       const targets = Array.isArray(e.targets) ? e.targets : [e.targets];
       if (!targets.includes(who)) return false;
     }
-    if (status && e.paid !== status) return false;
+    if (status && e.paid !== (status === 'paid')) return false;
     if (cat && e.categoria !== cat) return false;
     if (search && !e.desc?.toLowerCase().includes(search) && !e.notes?.toLowerCase().includes(search)) return false;
     return true;
@@ -693,7 +696,7 @@ function getFiltered() {
 
   // Ordenar: a pagar primeiro (por vencimento asc), pagos depois
   result.sort((a, b) => {
-    if (a.paid !== b.paid) return a.paid === 'open' ? -1 : 1;
+    if (a.paid !== b.paid) return !a.paid ? -1 : 1;
     const da = new Date((a.dueDate || calcDueDate(a.date) || a.date) + 'T00:00:00');
     const db = new Date((b.dueDate || calcDueDate(b.date) || b.date) + 'T00:00:00');
     return da - db;
@@ -722,14 +725,14 @@ function renderSummary(expenses) {
     const targets = Array.isArray(e.targets) ? e.targets : [e.targets];
     const share = e.value / targets.length;
     totalAll += e.value;
-    if (e.paid === 'open') {
+    if (!e.paid) {
       totalOpen += e.value;
       const dueStr = e.dueDate || calcDueDate(e.date) || e.date;
       const dueD = new Date(dueStr + 'T00:00:00');
       if (dueD < today) totalOverdue += e.value;
     }
     targets.forEach(p => {
-      if (pa[p] !== undefined) { pa[p] += share; if (e.paid === 'open') po[p] += share; }
+      if (pa[p] !== undefined) { pa[p] += share; if (!e.paid) po[p] += share; }
     });
   });
 
@@ -737,7 +740,7 @@ function renderSummary(expenses) {
   const hoje = new Date(); hoje.setHours(0,0,0,0);
   const em30 = new Date(hoje); em30.setDate(em30.getDate() + 30);
   const proximosCount = allExpenses.filter(e => {
-    if (e.paid === 'paid') return false;
+    if (e.paid) return false;
     const d = new Date((e.dueDate || calcDueDate(e.date) || e.date) + 'T00:00:00');
     return d >= hoje && d <= em30;
   }).length;
@@ -746,7 +749,7 @@ function renderSummary(expenses) {
   else { badge.style.display = 'none'; }
 
   // Botão "Pagar todos" só aparece quando há itens a pagar no filtro atual
-  const temAbertos = expenses.some(e => e.paid === 'open');
+  const temAbertos = expenses.some(e => !e.paid);
   document.getElementById('btn-marcar-tudo').style.display = (!isReadonly && temAbertos) ? '' : 'none';
 
   // Próximo fechamento: dia 15 do mês sendo visualizado
@@ -796,7 +799,7 @@ function renderTable(expenses) {
 
     const dueStr    = e.dueDate || calcDueDate(e.date) || e.date;
     const dueDateObj = new Date(dueStr + 'T00:00:00');
-    const isOverdue  = e.paid === 'open' && dueDateObj < today;
+    const isOverdue  = !e.paid && dueDateObj < today;
     const cat        = e.categoria || 'Outros';
     const catSlug    = cat.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z]/g,'');
 
@@ -815,15 +818,15 @@ function renderTable(expenses) {
 
     const actionsHtml = canEdit ? `
       <button class="btn-sm btn-outline" onclick="openEditModal('${safeId}')">✏️</button>
-      <button class="btn-sm ${e.paid==='paid'?'btn-outline':'btn-success'}" onclick="togglePaid('${safeId}')"
-        title="${e.paid==='paid'?'Marcar como não pago':'Marcar como pago'}">
-        ${e.paid==='paid'?'↩️':'✔️'}
+      <button class="btn-sm ${e.paid?'btn-outline':'btn-success'}" onclick="togglePaid('${safeId}')"
+        title="${e.paid?'Marcar como não pago':'Marcar como pago'}">
+        ${e.paid?'↩️':'✔️'}
       </button>
       ${replicarBtn}
       <button class="btn-sm btn-danger" onclick="deleteExpense('${safeId}')">🗑</button>
     ` : '<span style="color:var(--text2);font-size:.75rem">—</span>';
 
-    return `<tr id="row-${safeId}" class="${e.paid==='paid'?'paid':isOverdue?'overdue':''}">
+    return `<tr id="row-${safeId}" class="${e.paid?'paid':isOverdue?'overdue':''}">
       <td style="white-space:nowrap;font-weight:600${isOverdue?';color:var(--red)':''}">
         ${fmtDate(dueStr)}
         ${isOverdue?'<br><span class="tag tag-overdue" style="font-size:.7rem">atrasado</span>':''}
@@ -839,7 +842,7 @@ function renderTable(expenses) {
       </td>
       <td style="white-space:nowrap;font-weight:600">${fmtBRL(e.value)}</td>
       <td>${targetsHtml}</td>
-      <td><span class="tag ${e.paid==='paid'?'tag-paid':'tag-open'}">${e.paid==='paid'?'Pago':'A pagar'}</span></td>
+      <td><span class="tag ${e.paid?'tag-paid':'tag-open'}">${e.paid?'Pago':'A pagar'}</span></td>
       <td>${receiptHtml}</td>
       <td><div class="actions-cell">${actionsHtml}</div></td>
     </tr>`;
@@ -878,7 +881,7 @@ function openEditModal(id) {
   document.getElementById('f-date').value = e.date;
   document.getElementById('f-value').value = e.value;
   document.getElementById('f-desc').value = e.desc;
-  document.getElementById('f-paid').value = e.paid;
+  document.getElementById('f-paid').value = e.paid ? 'paid' : 'open';
   document.getElementById('f-notes').value = e.notes || '';
   document.getElementById('f-cat').value = e.categoria || 'Outros';
   document.getElementById('f-recorrente').checked = !!e.recorrente;
@@ -975,22 +978,29 @@ async function saveExpense() {
   const categoria  = document.getElementById('f-cat').value;
   const recorrente = document.getElementById('f-recorrente').checked;
 
-  const data = {
-    date, value, desc, split, targets, paid, notes,
-    categoria, recorrente,
-    dueDate: calcDueDate(date),
-    receipt: pendingReceiptData || null,
-    createdBy: currentUser,
-    updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+  const row = {
+    date,
+    value,
+    description: desc,
+    split,
+    targets,
+    paid:       paid === 'paid',
+    notes,
+    categoria,
+    recorrente,
+    due_date:   calcDueDate(date),
+    receipt:    pendingReceiptData || null,
+    created_by: currentUser,
   };
 
   try {
     if (editingId) {
-      await db.collection('expenses').doc(editingId).update(data);
+      const { error } = await supabase.from('expenses').update(row).eq('id', editingId);
+      if (error) throw error;
       showToast('Gasto atualizado!', 'success');
     } else {
-      data.createdAt = firebase.firestore.FieldValue.serverTimestamp();
-      await db.collection('expenses').add(data);
+      const { error } = await supabase.from('expenses').insert(row);
+      if (error) throw error;
       showToast('Gasto adicionado!', 'success');
     }
     closeModal();
@@ -1013,12 +1023,9 @@ async function togglePaid(id) {
   if (isReadonly) return;
   const e = allExpenses.find(x => x.id === id);
   if (!e || e.createdBy !== currentUser) return;
-  const novoPaid = e.paid === 'paid' ? 'open' : 'paid';
-  await db.collection('expenses').doc(id).update({
-    paid: novoPaid,
-    updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
-  });
-  if (novoPaid === 'paid') {
+  const { error } = await supabase.from('expenses').update({ paid: !e.paid }).eq('id', id);
+  if (error) { showToast('Erro ao atualizar.', 'error'); return; }
+  if (!e.paid) {
     const row = document.getElementById('row-' + id);
     if (row) { row.classList.add('flash-paid'); setTimeout(() => row.classList.remove('flash-paid'), 900); }
     showToast('Marcado como pago ✔', 'success');
@@ -1027,11 +1034,12 @@ async function togglePaid(id) {
 
 async function marcarTudoPago() {
   if (isReadonly) return;
-  const abertos = getFiltered().filter(e => e.paid === 'open' && e.createdBy === currentUser);
+  const abertos = getFiltered().filter(e => !e.paid && e.createdBy === currentUser);
   if (!abertos.length) return;
   if (!confirm(`Marcar ${abertos.length} item(s) como pago?`)) return;
-  const ts = firebase.firestore.FieldValue.serverTimestamp();
-  await Promise.all(abertos.map(e => db.collection('expenses').doc(e.id).update({ paid: 'paid', updatedAt: ts })));
+  const ids = abertos.map(e => e.id);
+  const { error } = await supabase.from('expenses').update({ paid: true }).in('id', ids);
+  if (error) { showToast('Erro ao atualizar.', 'error'); return; }
   showToast(`${abertos.length} item(s) marcados como pagos ✔`, 'success');
 }
 
@@ -1039,23 +1047,30 @@ async function replicarMes(id) {
   if (isReadonly) return;
   const e = allExpenses.find(x => x.id === id);
   if (!e || e.createdBy !== currentUser) return;
-  // Calcular data de lançamento no próximo mês
   const orig = new Date(e.date + 'T00:00:00');
   orig.setMonth(orig.getMonth() + 1);
   const novaDate = orig.toISOString().split('T')[0];
   const novaDue  = calcDueDate(novaDate);
-  // Verificar se já existe réplica (mesmo desc + dueDate)
-  const jaExiste = allExpenses.some(x => x.desc === e.desc && x.dueDate === novaDue && x.createdBy === currentUser);
-  if (jaExiste) { showToast('Já existe lançamento para esse mês.', 'error'); return; }
-  await db.collection('expenses').add({
-    date: novaDate, dueDate: novaDue,
-    value: e.value, desc: e.desc, split: e.split, targets: e.targets,
-    categoria: e.categoria || 'Outros', recorrente: true,
-    paid: 'open', notes: e.notes || '', receipt: null,
-    createdBy: currentUser,
-    createdAt: firebase.firestore.FieldValue.serverTimestamp(),
-    updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+  // UNIQUE INDEX no banco rejeita duplicata atomicamente (sem race condition)
+  const { error } = await supabase.from('expenses').insert({
+    date:       novaDate,
+    due_date:   novaDue,
+    value:      e.value,
+    desc:       e.desc,
+    split:      e.split,
+    targets:    e.targets,
+    categoria:  e.categoria || 'Outros',
+    recorrente: true,
+    paid:       false,
+    notes:      e.notes || '',
+    receipt:    null,
+    created_by: currentUser,
   });
+  if (error) {
+    if (error.code === '23505') showToast('Já existe lançamento para esse mês.', 'error');
+    else showToast('Erro ao replicar.', 'error');
+    return;
+  }
   showToast('Replicado para ' + fmtDate(novaDue) + ' ✔', 'success');
 }
 
@@ -1071,7 +1086,7 @@ function exportCSV() {
       e.categoria || 'Outros',
       String(e.value).replace('.',','),
       targets.join(' + '),
-      e.paid === 'paid' ? 'Pago' : 'A pagar',
+      e.paid ? 'Pago' : 'A pagar',
       e.recorrente ? 'Sim' : 'Não',
       e.notes || ''
     ].map(v => `"${String(v).replace(/"/g,'""')}"`).join(';');
@@ -1089,7 +1104,7 @@ function openProximosModal() {
   const em30 = new Date(hoje); em30.setDate(em30.getDate() + 30);
   const proximos = allExpenses
     .filter(e => {
-      if (e.paid === 'paid') return false;
+      if (e.paid) return false;
       const d = new Date((e.dueDate || calcDueDate(e.date) || e.date) + 'T00:00:00');
       return d >= hoje && d <= em30;
     })
@@ -1143,7 +1158,8 @@ async function deleteExpense(id) {
   const e = allExpenses.find(x => x.id === id);
   if (!e || e.createdBy !== currentUser) return;
   if (!confirm(`Excluir "${e.desc}"?`)) return;
-  await db.collection('expenses').doc(id).delete();
+  const { error } = await supabase.from('expenses').delete().eq('id', id);
+  if (error) { showToast('Erro ao excluir.', 'error'); return; }
   showToast('Gasto excluído.', 'success');
 }
 
