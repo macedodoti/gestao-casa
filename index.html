@@ -205,6 +205,12 @@
   .tag-lazer      { background: #201a30; color: #ab47bc; }
   .tag-outros     { background: #1e1e1e; color: #9e9e9e; }
 
+  /* Formas de pagamento */
+  .tag-payment-credito  { background: #1a1f3a; color: #7986cb; }
+  .tag-payment-debito   { background: #122428; color: #26c6da; }
+  .tag-payment-vr       { background: #1a2e1a; color: #66bb6a; }
+  .tag-payment-dinheiro { background: #2a2010; color: #ffa726; }
+
   /* Animação ao marcar como pago */
   @keyframes flash-paid { 0%{background:#1a2e1a} 100%{background:transparent} }
   tbody tr.flash-paid { animation: flash-paid .8s ease-out; }
@@ -404,11 +410,31 @@
           <option value="Outros" selected>📦 Outros</option>
         </select>
       </div>
-      <div class="form-group" style="display:flex;align-items:flex-end;padding-bottom:2px;">
-        <label class="checkbox-label" style="width:100%;justify-content:center;">
-          <input type="checkbox" id="f-recorrente"> 🔁 Conta recorrente (mensal)
+      <div class="form-group">
+        <label>Forma de pagamento</label>
+        <select id="f-payment" onchange="togglePaymentDue()">
+          <option value="Cartão de Crédito">💳 Cartão de Crédito</option>
+          <option value="Débito">🏦 Débito</option>
+          <option value="VR">🍽️ VR</option>
+          <option value="Dinheiro">💵 Dinheiro</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-group" id="due-mode-group" style="display:none">
+      <label>Vencimento</label>
+      <div class="checkbox-group">
+        <label class="checkbox-label">
+          <input type="radio" name="due-mode" id="due-mode-15" value="15" checked onchange="updateDuePreview()"> 📅 Usar fechamento (dia 15)
+        </label>
+        <label class="checkbox-label">
+          <input type="radio" name="due-mode" id="due-mode-imediato" value="imediato" onchange="updateDuePreview()"> ⚡ Cobrar imediato
         </label>
       </div>
+    </div>
+    <div class="form-group" style="display:flex;align-items:flex-end;padding-bottom:2px;">
+      <label class="checkbox-label" style="width:100%;justify-content:center;">
+        <input type="checkbox" id="f-recorrente"> 🔁 Conta recorrente (mensal)
+      </label>
     </div>
     <div class="form-group">
       <label>Dividir?</label>
@@ -636,11 +662,12 @@ async function subscribeExpenses() {
   // Mapear snake_case → camelCase; paid permanece boolean (false=aberto, true=pago)
   allExpenses = (data ?? []).map(e => ({
     ...e,
-    desc:      e.description,
-    dueDate:   e.due_date,
-    createdBy: e.created_by,
-    createdAt: e.created_at,
-    updatedAt: e.updated_at,
+    desc:          e.description,
+    dueDate:       e.due_date,
+    createdBy:     e.created_by,
+    createdAt:     e.created_at,
+    updatedAt:     e.updated_at,
+    paymentMethod: e.payment_method || 'Cartão de Crédito',
   }));
   renderAll();
 
@@ -651,21 +678,38 @@ async function subscribeExpenses() {
 }
 
 // ── DATA DE CORTE (DIA 15) ────────────────────────────────────────────────────
-// Lançou até dia 15: fechamento é este mês, vencimento = dia 15 do mês seguinte
-// Lançou após dia 15: fechamento é próximo mês, vencimento = dia 15 dois meses à frente
 function calcDueDate(dateStr) {
   if (!dateStr) return '';
   const d = new Date(dateStr + 'T00:00:00');
-  let month = d.getMonth(); // 0-indexed
+  let month = d.getMonth();
   let year  = d.getFullYear();
   month += d.getDate() <= 15 ? 1 : 2;
   if (month > 11) { year += Math.floor(month / 12); month = month % 12; }
   return `${year}-${String(month + 1).padStart(2, '0')}-15`;
 }
 
+function getDueModeFromForm() {
+  const el = document.querySelector('input[name="due-mode"]:checked');
+  return el ? el.value : '15';
+}
+
+function calcEffectiveDueDate(dateStr) {
+  if (!dateStr) return '';
+  return getDueModeFromForm() === 'imediato' ? dateStr : calcDueDate(dateStr);
+}
+
+function togglePaymentDue() {
+  const payment = document.getElementById('f-payment').value;
+  const group   = document.getElementById('due-mode-group');
+  const isCredit = payment === 'Cartão de Crédito';
+  group.style.display = isCredit ? 'none' : 'block';
+  if (isCredit) document.getElementById('due-mode-15').checked = true;
+  updateDuePreview();
+}
+
 function updateDuePreview() {
   const date = document.getElementById('f-date').value;
-  const due  = calcDueDate(date);
+  const due  = calcEffectiveDueDate(date);
   const box  = document.getElementById('due-preview');
   if (!due) { box.classList.remove('visible'); return; }
   document.getElementById('due-preview-date').textContent = fmtDate(due);
@@ -843,6 +887,7 @@ function renderTable(expenses) {
         <div style="font-weight:500">${esc(e.desc)}${e.recorrente?' <span title="Recorrente mensal" style="font-size:.8rem">🔁</span>':''}</div>
         <div style="margin-top:3px;display:flex;gap:4px;flex-wrap:wrap;align-items:center;">
           <span class="tag tag-${catSlug}" style="font-size:.72rem">${cat}</span>
+          <span class="tag tag-payment-${paymentSlug(e.paymentMethod)}" style="font-size:.72rem">${e.paymentMethod}</span>
           <span style="font-size:.75rem;color:var(--text2)">por <span class="tag tag-${createdBy.toLowerCase()}" style="font-size:.72rem">${createdBy}</span></span>
           <span style="font-size:.75rem;color:var(--text2)">${fmtDate(e.date)}</span>
         </div>
@@ -873,10 +918,12 @@ function openAddModal() {
   document.getElementById('receipt-preview').style.display = 'none';
   document.getElementById('f-cat').value = 'Outros';
   document.getElementById('f-recorrente').checked = false;
+  document.getElementById('f-payment').value = 'Cartão de Crédito';
+  document.getElementById('due-mode-15').checked = true;
   ['split-leandro','split-caroline','split-adriana'].forEach(id => document.getElementById(id).checked = false);
   document.getElementById('form-error').style.display = 'none';
   toggleSplit();
-  updateDuePreview();
+  togglePaymentDue();
   document.getElementById('expense-modal').classList.add('open');
 }
 
@@ -893,6 +940,9 @@ function openEditModal(id) {
   document.getElementById('f-notes').value = e.notes || '';
   document.getElementById('f-cat').value = e.categoria || 'Outros';
   document.getElementById('f-recorrente').checked = !!e.recorrente;
+  document.getElementById('f-payment').value = e.paymentMethod || 'Cartão de Crédito';
+  const isImediato = e.dueDate === e.date;
+  document.getElementById(isImediato ? 'due-mode-imediato' : 'due-mode-15').checked = true;
   document.getElementById('f-receipt').value = '';
 
   const targets = Array.isArray(e.targets) ? e.targets : [e.targets];
@@ -916,7 +966,7 @@ function openEditModal(id) {
 
   document.getElementById('form-error').style.display = 'none';
   toggleSplit();
-  updateDuePreview();
+  togglePaymentDue();
   document.getElementById('expense-modal').classList.add('open');
 }
 
@@ -983,8 +1033,9 @@ async function saveExpense() {
   }
 
   setSaving(true);
-  const categoria  = document.getElementById('f-cat').value;
-  const recorrente = document.getElementById('f-recorrente').checked;
+  const categoria       = document.getElementById('f-cat').value;
+  const recorrente      = document.getElementById('f-recorrente').checked;
+  const payment_method  = document.getElementById('f-payment').value;
 
   const row = {
     date,
@@ -992,13 +1043,14 @@ async function saveExpense() {
     description: desc,
     split,
     targets,
-    paid:       paid === 'paid',
+    paid:           paid === 'paid',
     notes,
     categoria,
     recorrente,
-    due_date:   calcDueDate(date),
-    receipt:    pendingReceiptData || null,
-    created_by: currentUser,
+    payment_method,
+    due_date:       calcEffectiveDueDate(date),
+    receipt:        pendingReceiptData || null,
+    created_by:     currentUser,
   };
 
   try {
@@ -1061,18 +1113,19 @@ async function replicarMes(id) {
   const novaDue  = calcDueDate(novaDate);
   // UNIQUE INDEX no banco rejeita duplicata atomicamente (sem race condition)
   const { error } = await supabase.from('expenses').insert({
-    date:       novaDate,
-    due_date:   novaDue,
-    value:      e.value,
-    description: e.desc,
-    split:      e.split,
-    targets:    e.targets,
-    categoria:  e.categoria || 'Outros',
-    recorrente: true,
-    paid:       false,
-    notes:      e.notes || '',
-    receipt:    null,
-    created_by: currentUser,
+    date:           novaDate,
+    due_date:       novaDue,
+    value:          e.value,
+    description:    e.desc,
+    split:          e.split,
+    targets:        e.targets,
+    categoria:      e.categoria || 'Outros',
+    recorrente:     true,
+    paid:           false,
+    notes:          e.notes || '',
+    receipt:        null,
+    payment_method: e.paymentMethod || 'Cartão de Crédito',
+    created_by:     currentUser,
   });
   if (error) {
     if (error.code === '23505') showToast('Já existe lançamento para esse mês.', 'error');
@@ -1198,6 +1251,10 @@ function fmtDate(iso) {
 }
 function esc(s) {
   return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function paymentSlug(p) {
+  const map = { 'Cartão de Crédito':'credito', 'Débito':'debito', 'VR':'vr', 'Dinheiro':'dinheiro' };
+  return map[p] || 'credito';
 }
 
 let toastTimer;
