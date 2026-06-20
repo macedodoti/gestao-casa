@@ -846,7 +846,14 @@ function renderSummary(expenses) {
 function renderTable(expenses) {
   const tbody = document.getElementById('expenses-tbody');
   const empty = document.getElementById('empty-state');
-  if (!expenses.length) { tbody.innerHTML = ''; empty.style.display = 'block'; return; }
+  const table = document.querySelector('.table-wrap table');
+  if (!expenses.length) {
+    tbody.innerHTML = '';
+    table.style.display = 'none';
+    empty.style.display = 'block';
+    return;
+  }
+  table.style.display = '';
   empty.style.display = 'none';
 
   const today = new Date(); today.setHours(0,0,0,0);
