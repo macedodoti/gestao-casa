@@ -337,6 +337,7 @@
         </select>
         <input type="text" id="filter-search" style="padding:6px 10px;font-size:.82rem;width:140px;border-radius:7px;" placeholder="Buscar..." oninput="applyFilters()">
         <button class="btn-sm btn-outline" id="btn-proximos" onclick="openProximosModal()" title="Vencimentos nos próximos 30 dias">📆 Próximos<span class="badge-count" id="proximos-badge" style="display:none"></span></button>
+        <button class="btn-sm btn-outline" id="btn-pendencias" onclick="openPendenciasModal()" title="Lançamentos que apontam você como quem pagou, aguardando sua confirmação" style="display:none">🔔 Pendências<span class="badge-count" id="pendencias-badge" style="display:none"></span></button>
         <button class="btn-sm btn-outline" id="btn-marcar-tudo" onclick="marcarTudoPago()" title="Marcar todos os itens filtrados como pagos" style="display:none">✔ Pagar todos</button>
         <button class="btn-sm btn-outline" onclick="exportCSV()" title="Exportar mês para CSV">⬇ CSV</button>
       </div>
@@ -470,6 +471,18 @@
       </select>
     </div>
     <div class="form-group">
+      <label>Quem pagou de fato? (quem desembolsou o dinheiro)</label>
+      <select id="f-paidby">
+        <option value="Leandro">Leandro</option>
+        <option value="Caroline">Caroline</option>
+        <option value="Adriana">Adriana</option>
+      </select>
+      <div style="font-size:.75rem;color:var(--text2);margin-top:4px;">
+        Se marcar outra pessoa (ex: você comprou no cartão dela), o lançamento fica
+        <strong>pendente</strong> até ela confirmar no perfil dela.
+      </div>
+    </div>
+    <div class="form-group">
       <label>Comprovante (imagem, opcional)</label>
       <input type="file" id="f-receipt" accept="image/*" onchange="previewReceipt(this)">
       <div id="receipt-preview" style="margin-top:8px;display:none;">
@@ -497,6 +510,32 @@
       <button class="btn-sm btn-outline" onclick="closeProximosModal()">✕</button>
     </div>
     <div id="proximos-list"></div>
+  </div>
+</div>
+
+<!-- PENDÊNCIAS DE CONFIRMAÇÃO MODAL -->
+<div class="modal-overlay" id="pendencias-modal" onclick="closePendenciasModal()">
+  <div class="modal" style="max-width:640px;" onclick="event.stopPropagation()">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+      <h3>🔔 Pendências de confirmação</h3>
+      <button class="btn-sm btn-outline" onclick="closePendenciasModal()">✕</button>
+    </div>
+    <div style="font-size:.8rem;color:var(--text2);margin-bottom:12px;">
+      Esses lançamentos apontam <strong>você</strong> como quem pagou de fato. Confirme ou rejeite —
+      enquanto isso, eles não entram na conta de "quem deve a quem".
+    </div>
+    <div id="pendencias-list"></div>
+  </div>
+</div>
+
+<!-- DÍVIDA DETALHE MODAL -->
+<div class="modal-overlay" id="divida-detalhe-modal" onclick="closeDividaDetalheModal()">
+  <div class="modal" style="max-width:640px;" onclick="event.stopPropagation()">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+      <h3 id="divida-detalhe-title">Detalhamento</h3>
+      <button class="btn-sm btn-outline" onclick="closeDividaDetalheModal()">✕</button>
+    </div>
+    <div id="divida-detalhe-content"></div>
   </div>
 </div>
 
@@ -563,6 +602,7 @@ let selectedLoginUser = null;
 let editingId = null;
 let pendingReceiptData = null;
 let allExpenses = [];
+let lastDividas = [];
 
 let viewMonth = new Date().getMonth();
 let viewYear  = new Date().getFullYear();
@@ -663,12 +703,15 @@ async function subscribeExpenses() {
   // Mapear snake_case → camelCase; paid permanece boolean (false=aberto, true=pago)
   allExpenses = (data ?? []).map(e => ({
     ...e,
-    desc:          e.description,
-    dueDate:       e.due_date,
-    createdBy:     e.created_by,
-    createdAt:     e.created_at,
-    updatedAt:     e.updated_at,
-    paymentMethod: e.payment_method || 'Cartão de Crédito',
+    desc:              e.description,
+    dueDate:           e.due_date,
+    createdBy:         e.created_by,
+    createdAt:         e.created_at,
+    updatedAt:         e.updated_at,
+    paymentMethod:     e.payment_method || 'Cartão de Crédito',
+    paidBy:            e.paid_by || e.created_by,
+    payerConfirmation: e.payer_confirmation || 'not_required',
+    payerConfirmedAt:  e.payer_confirmed_at,
   }));
   renderAll();
 
@@ -777,6 +820,62 @@ function renderAll() {
   renderTable(filtered);
 }
 
+// Gastos do mês em exibição, sem os filtros de pessoa/status/categoria/busca
+// (esses são só para a tabela — cálculos de totais do mês usam este conjunto).
+function getMonthExpenses() {
+  return allExpenses.filter(e => {
+    const dueStr = e.dueDate || calcDueDate(e.date) || e.date;
+    const d = new Date(dueStr + 'T00:00:00');
+    return d.getFullYear() === viewYear && d.getMonth() === viewMonth;
+  });
+}
+
+// Quem deve a quem: gasto é adiantado por quem PAGOU DE FATO (paidBy) e rateado
+// entre os participantes (targets). Usa todos os gastos do mês, independente
+// do toggle "paid" — esse campo indica se a fatura/conta EXTERNA foi quitada,
+// não se os moradores já acertaram entre si (são coisas diferentes).
+// Gastos com confirmação de pagador pendente ficam de fora — só entram na conta
+// depois que a pessoa apontada como paidBy confirmar (ver openPendenciasModal).
+function calcDividas(expenses) {
+  const pessoas = ['Leandro', 'Caroline', 'Adriana'];
+  const deve = {};
+  const itens = {}; // itens[a][b] = lista de lançamentos onde 'a' ficou devendo a 'b'
+  pessoas.forEach(a => {
+    deve[a] = {}; itens[a] = {};
+    pessoas.forEach(b => { deve[a][b] = 0; itens[a][b] = []; });
+  });
+
+  expenses.forEach(e => {
+    if (e.payerConfirmation === 'pending') return;
+    const payer = e.paidBy || e.createdBy;
+    if (!VALID_USERS.has(payer)) return;
+    const targets = (Array.isArray(e.targets) ? e.targets : [e.targets]).filter(p => VALID_USERS.has(p));
+    if (!targets.length) return;
+    const share = e.value / targets.length;
+    targets.forEach(p => {
+      if (p !== payer) {
+        deve[p][payer] += share;
+        itens[p][payer].push({ desc: e.desc, data: e.date, valorTotal: e.value, participantes: targets.length, fatia: share });
+      }
+    });
+  });
+
+  // Nettar cada par (se A deve a B e B deve a A ao mesmo tempo, sobra só a diferença),
+  // mas mantém os lançamentos dos dois lados para poder mostrar o detalhamento.
+  const resultado = [];
+  pessoas.forEach((a, i) => {
+    pessoas.slice(i + 1).forEach(b => {
+      const liquido = deve[a][b] - deve[b][a];
+      if (Math.abs(liquido) > 0.005) {
+        resultado.push(liquido > 0
+          ? { de: a, para: b, valor: liquido, itensDe: itens[a][b], itensPara: itens[b][a] }
+          : { de: b, para: a, valor: -liquido, itensDe: itens[b][a], itensPara: itens[a][b] });
+      }
+    });
+  });
+  return resultado;
+}
+
 function renderSummary(expenses) {
   let totalAll = 0, totalOpen = 0, totalOverdue = 0;
   const pa = {Leandro:0,Caroline:0,Adriana:0};
@@ -810,12 +909,29 @@ function renderSummary(expenses) {
   if (proximosCount > 0) { badge.textContent = proximosCount; badge.style.display = 'inline-flex'; }
   else { badge.style.display = 'none'; }
 
+  // Botão + badge de pendências (global, não filtra pelo mês) — só aparece pra
+  // quem foi apontado como paidBy em algum lançamento pendente de confirmação
+  const pendencias = allExpenses.filter(e => e.payerConfirmation === 'pending' && e.paidBy === currentUser);
+  const btnPend = document.getElementById('btn-pendencias');
+  const badgePend = document.getElementById('pendencias-badge');
+  if (!isReadonly && pendencias.length > 0) {
+    btnPend.style.display = '';
+    badgePend.textContent = pendencias.length;
+    badgePend.style.display = 'inline-flex';
+  } else {
+    btnPend.style.display = 'none';
+  }
+
   // Botão "Pagar todos" só aparece quando há itens a pagar no filtro atual
   const temAbertos = expenses.some(e => !e.paid && e.createdBy === currentUser);
   document.getElementById('btn-marcar-tudo').style.display = (!isReadonly && temAbertos) ? '' : 'none';
 
   // Próximo fechamento: dia 15 do mês sendo visualizado
   const fechamento = `${viewYear}-${String(viewMonth + 1).padStart(2,'0')}-15`;
+  // Dívida usa todos os gastos do mês (não a lista já filtrada por pessoa/status/
+  // categoria/busca) — senão o filtro de status "Pagos", por exemplo, esvaziaria
+  // o cálculo mesmo havendo dívida real em aberto.
+  const dividas = calcDividas(getMonthExpenses());
 
   document.getElementById('summary-grid').innerHTML = `
     <div class="summary-card">
@@ -840,7 +956,19 @@ function renderSummary(expenses) {
       <div class="value val-${p.toLowerCase()}">${fmtBRL(pa[p])}</div>
       <div class="sub">A pagar: ${fmtBRL(po[p])}</div>
     </div>`).join('')}
+    ${dividas.length ? `
+    <div class="summary-card" style="grid-column: 1 / -1;">
+      <div class="label">💰 Quem deve a quem (gastos do mês, pagos ou não)</div>
+      <div class="sub" style="display:flex;flex-direction:column;gap:4px;margin-top:6px;">
+        ${dividas.map((d, i) => `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span><strong>${d.de}</strong> deve <strong>${fmtBRL(d.valor)}</strong> para <strong>${d.para}</strong></span>
+          <button class="btn-sm btn-outline" style="font-size:.72rem;padding:2px 8px;" onclick="openDividaDetalhe(${i})">Ver detalhes</button>
+        </div>`).join('')}
+      </div>
+    </div>` : ''}
   `;
+  lastDividas = dividas;
 }
 
 function renderTable(expenses) {
@@ -937,6 +1065,7 @@ function openAddModal() {
   document.getElementById('f-recorrente').checked = false;
   document.getElementById('f-payment').value = 'Cartão de Crédito';
   document.getElementById('due-mode-15').checked = true;
+  document.getElementById('f-paidby').value = currentUser;
   ['split-leandro','split-caroline','split-adriana'].forEach(id => document.getElementById(id).checked = false);
   document.getElementById('form-error').style.display = 'none';
   toggleSplit();
@@ -958,6 +1087,7 @@ function openEditModal(id) {
   document.getElementById('f-cat').value = e.categoria || 'Outros';
   document.getElementById('f-recorrente').checked = !!e.recorrente;
   document.getElementById('f-payment').value = e.paymentMethod || 'Cartão de Crédito';
+  document.getElementById('f-paidby').value = e.paidBy || e.createdBy;
   const isImediato = e.dueDate === e.date;
   document.getElementById(isImediato ? 'due-mode-imediato' : 'due-mode-15').checked = true;
   document.getElementById('f-receipt').value = '';
@@ -1053,6 +1183,22 @@ async function saveExpense() {
   const categoria       = document.getElementById('f-cat').value;
   const recorrente      = document.getElementById('f-recorrente').checked;
   const payment_method  = document.getElementById('f-payment').value;
+  const paidBy          = document.getElementById('f-paidby').value;
+
+  // Se "quem pagou de fato" é diferente de quem está cadastrando (currentUser == created_by),
+  // o lançamento precisa da confirmação dessa pessoa antes de entrar na conta de "quem deve a quem".
+  // Reabrir a mesma pendência já resolvida (aprovada/rejeitada) só acontece se o paidBy mudar de novo.
+  let payer_confirmation = 'not_required';
+  let payer_confirmed_at = null;
+  if (paidBy !== currentUser) {
+    const existing = editingId ? allExpenses.find(x => x.id === editingId) : null;
+    if (existing && existing.paidBy === paidBy && existing.payerConfirmation !== 'pending') {
+      payer_confirmation = existing.payerConfirmation;
+      payer_confirmed_at = existing.payerConfirmedAt;
+    } else {
+      payer_confirmation = 'pending';
+    }
+  }
 
   const row = {
     date,
@@ -1068,6 +1214,9 @@ async function saveExpense() {
     due_date:       calcEffectiveDueDate(date),
     receipt:        pendingReceiptData || null,
     created_by:     currentUser,
+    paid_by:        paidBy,
+    payer_confirmation,
+    payer_confirmed_at,
   };
 
   try {
@@ -1229,6 +1378,100 @@ function openProximosModal() {
 
 function closeProximosModal() {
   document.getElementById('proximos-modal').classList.remove('open');
+}
+
+// ── PENDÊNCIAS DE CONFIRMAÇÃO DE PAGADOR ────────────────────────────────────────
+// IMPORTANTE: isso é uma trava de FLUXO dentro do app, não uma trava de segurança
+// no banco. O RLS hoje libera update para qualquer requisição com a anon key
+// (não há sessão de usuário real — ver DECISIONS.md, item D2, pendente). Ou seja,
+// tecnicamente qualquer um poderia aprovar via console do navegador. O valor real
+// disso hoje é evitar erro/mal-entendido no uso normal do app, não impedir fraude.
+function openPendenciasModal() {
+  const pendencias = allExpenses.filter(e => e.payerConfirmation === 'pending' && e.paidBy === currentUser);
+  const list = document.getElementById('pendencias-list');
+  if (!pendencias.length) {
+    list.innerHTML = '<div class="empty-state"><div class="icon">✅</div><div>Nenhuma pendência.</div></div>';
+  } else {
+    list.innerHTML = pendencias.map(e => {
+      const targets = (Array.isArray(e.targets) ? e.targets : [e.targets]).filter(p => VALID_USERS.has(p));
+      return `<div style="padding:10px 0;border-bottom:1px solid var(--border);">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+          <div>
+            <div style="font-weight:500">${esc(e.desc)}</div>
+            <div style="font-size:.78rem;color:var(--text2);margin-top:3px;">
+              Lançado por <strong>${e.createdBy}</strong> em ${fmtDate(e.date)} · dividido entre ${targets.join(', ')}
+            </div>
+          </div>
+          <strong style="white-space:nowrap;">${fmtBRL(e.value)}</strong>
+        </div>
+        <div style="display:flex;gap:8px;margin-top:8px;">
+          <button class="btn-sm btn-success" onclick="confirmarPagador('${e.id}', true)">✔ Confirmar que paguei</button>
+          <button class="btn-sm btn-outline" onclick="confirmarPagador('${e.id}', false)">✕ Não fui eu</button>
+        </div>
+      </div>`;
+    }).join('');
+  }
+  document.getElementById('pendencias-modal').classList.add('open');
+}
+
+function closePendenciasModal() {
+  document.getElementById('pendencias-modal').classList.remove('open');
+}
+
+async function confirmarPagador(id, aprovado) {
+  const e = allExpenses.find(x => x.id === id);
+  if (!e || e.paidBy !== currentUser || e.payerConfirmation !== 'pending') return;
+
+  const update = aprovado
+    ? { payer_confirmation: 'approved', payer_confirmed_at: new Date().toISOString() }
+    // Rejeitado: volta a valer "quem lançou pagou" — created_by assume a dívida.
+    // Fica 'rejected' registrado (não 'not_required') para manter o histórico de
+    // que houve uma correção, em vez de parecer que sempre foi assim.
+    : { paid_by: e.createdBy, payer_confirmation: 'rejected', payer_confirmed_at: new Date().toISOString() };
+
+  const { error } = await supabase.from('expenses').update(update).eq('id', id);
+  if (error) { showToast('Erro ao registrar confirmação.', 'error'); return; }
+  showToast(aprovado ? 'Confirmado — você é o pagador deste item.' : 'Registrado que não foi você quem pagou.', 'success');
+  closePendenciasModal();
+}
+
+// Detalhamento de uma dívida líquida: mostra cada lançamento que compôs o valor,
+// dos dois lados, e como a compensação chegou no número final exibido no resumo.
+function openDividaDetalhe(i) {
+  const d = lastDividas[i];
+  if (!d) return;
+
+  const totalDe    = d.itensDe.reduce((s, it) => s + it.fatia, 0);
+  const totalPara  = d.itensPara.reduce((s, it) => s + it.fatia, 0);
+
+  const linhaItem = (it) => `
+    <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border);font-size:.85rem;">
+      <span>${esc(it.desc)} <span style="color:var(--text2)">(${fmtDate(it.data)} · total ${fmtBRL(it.valorTotal)} ÷ ${it.participantes})</span></span>
+      <strong>${fmtBRL(it.fatia)}</strong>
+    </div>`;
+
+  document.getElementById('divida-detalhe-title').textContent =
+    `${d.de} → ${d.para}: ${fmtBRL(d.valor)}`;
+
+  document.getElementById('divida-detalhe-content').innerHTML = `
+    <div style="margin-bottom:16px;">
+      <div style="font-weight:600;margin-bottom:6px;color:var(--text2)">Lançamentos onde ${d.de} ficou devendo a ${d.para} (${fmtBRL(totalDe)})</div>
+      ${d.itensDe.length ? d.itensDe.map(linhaItem).join('') : '<div style="color:var(--text2);font-size:.85rem;">Nenhum</div>'}
+    </div>
+    <div style="margin-bottom:16px;">
+      <div style="font-weight:600;margin-bottom:6px;color:var(--text2)">Lançamentos onde ${d.para} ficou devendo a ${d.de} (${fmtBRL(totalPara)})</div>
+      ${d.itensPara.length ? d.itensPara.map(linhaItem).join('') : '<div style="color:var(--text2);font-size:.85rem;">Nenhum</div>'}
+    </div>
+    <div style="padding:12px;background:var(--surface2);border-radius:8px;font-size:.9rem;">
+      ${fmtBRL(totalDe)} (${d.de} deve) − ${fmtBRL(totalPara)} (${d.para} deve) =
+      <strong style="color:var(--accent2)"> ${fmtBRL(d.valor)} que ${d.de} deve a ${d.para}</strong>
+    </div>
+  `;
+  document.getElementById('divida-detalhe-modal').classList.add('open');
+}
+
+function closeDividaDetalheModal() {
+  document.getElementById('divida-detalhe-modal').classList.remove('open');
 }
 
 async function deleteExpense(id) {
