@@ -11,13 +11,16 @@
 - [x] Filtros por mês/pessoa/status/categoria/busca
 - [x] Exportar CSV
 - [x] Migração Firebase → Supabase/PostgreSQL
+- [x] Exportar em PDF (além de CSV)
+- [x] "Quem deve a quem" + confirmação de "quem pagou de fato"
+- [x] Tela "📊 Análise" com KPIs (gasto por categoria, tendência de 6 meses, ranking por pessoa)
 
 ## Versão 1 — Segurança de verdade
 
 - [ ] Migrar autenticação para Supabase Auth (decisão D2 em [DECISIONS.md](DECISIONS.md))
 - [ ] RLS real: leitura exige sessão autenticada, escrita/edição restrita ao `created_by`
 - [ ] Remover hashes de senha do HTML público
-- [ ] Corrigir `README.md` para refletir a stack Supabase (hoje descreve Firebase)
+- [x] Corrigir `README.md` para refletir a stack Supabase (hoje descreve Firebase)
 
 ## Versão 2 — Performance e limpeza técnica
 

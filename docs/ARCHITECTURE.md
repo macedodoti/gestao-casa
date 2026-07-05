@@ -71,3 +71,15 @@ Não há processamento assíncrono, cron jobs ou filas — todas as operações 
 ## 8. Sem serviços externos além do Supabase
 
 Não há integração com gateway de pagamento, e-mail transacional, ou serviços de IA. Comprovantes de pagamento são fotos comprimidas no próprio client (canvas → JPEG) e salvas como base64 na linha do banco — não usam serviço de storage de arquivos (ver gap A2 no plano de migração).
+
+## 9. Tela de Análise (KPIs)
+
+Tela adicional (`#analise-view`, alterna com `#tabela-view` via `toggleAnaliseView()`) com 3 gráficos usando **Chart.js 4** (carregado via CDN, mesmo padrão do `supabase-js` — sem build, sem framework novo). É 100% client-side: nenhuma consulta nova ao Supabase, apenas reprocessamento de `allExpenses` (já carregado por completo na sessão) e reaproveitamento de `getMonthExpenses()`/`calcDividas()`.
+
+- **Gasto por Categoria** — donut com total no centro e legenda customizada (valor + %), cores derivadas das mesmas usadas nas tags de categoria da tabela (`CATEGORIA_CORES` no `index.html`).
+- **Tendência Mensal** — área com gradiente, janela de 6 meses ancorada no mês em exibição (`viewMonth`/`viewYear`, não em "hoje" — assim navegar de mês também desloca a janela), com badge de variação percentual vs mês anterior.
+- **Ranking por Pessoa × Categoria** — barras horizontais agrupadas por morador, categorias ordenadas pela maior soma primeiro (leitura tipo Pareto).
+
+Todas as instâncias de `Chart` são guardadas em variáveis de módulo (`chartCategoria`, `chartTendencia`, `chartRanking`) e destruídas (`.destroy()`) antes de recriar a cada re-render, evitando vazamento de canvas ao trocar de mês. Animações respeitam `prefers-reduced-motion`.
+
+O contexto de design dessa tela (personalidade visual, referências, anti-referências) está documentado em `PRODUCT.md`, na raiz do repositório — gerado com o skill Impeccable ao redesenhar os gráficos para um visual "fintech" (Nubank/XP/Trade Republic) em vez do padrão genérico de biblioteca.

@@ -51,11 +51,12 @@ Uso pessoal/doméstico (não comercial, não SaaS). Sem monetização, sem múlt
 - Navegação por mês com botão "Hoje" para voltar ao mês atual.
 - Painel "Próximos vencimentos" (30 dias).
 - Resumo financeiro por morador.
-- Exportar lançamentos em CSV.
+- Exportar lançamentos em CSV ou PDF (relatório em cartões por lançamento, com resumo do mês e "quem deve a quem" no topo — pensado para ser lido sozinho, sem abrir o app).
 - Perfil "Guest": mesma interface, sem botões de criar/editar/excluir/pagar.
 - Comprovante de pagamento anexado como foto (comprimida, hoje salva como base64 na própria linha).
 - **Quem deve a quem:** resumo mensal que calcula, para os gastos divididos, quanto cada morador deve a quem pagou de fato — com detalhamento por lançamento pra qualquer um poder conferir a conta (ver [DATA_MODEL.md, seção 4](DATA_MODEL.md#4-regra-de-negócio-cálculo-de-quem-deve-a-quem)).
 - **Confirmação de "quem pagou de fato":** ao lançar um gasto, é possível apontar que outra pessoa pagou (ex: comprou no cartão dela). O lançamento fica pendente até essa pessoa confirmar ou rejeitar em "🔔 Pendências" — enquanto pendente, não entra na conta de dívidas (ver [DATA_MODEL.md, seção 5](DATA_MODEL.md#5-regra-de-negócio-confirmação-de-quem-pagou-paid_by)).
+- **Tela "📊 Análise" (KPIs):** tela dedicada (alterna com a tabela, não é modal), com 3 indicadores visuais para dar visão de gestor sobre o mês: gasto por categoria (donut com % e valor), tendência dos últimos 6 meses (com variação vs mês anterior), e ranking por pessoa × categoria (para identificar quem gasta mais em quê e onde cortar). Visível também para o Guest — é só leitura. Ver [ARCHITECTURE.md, seção "Tela de Análise"](ARCHITECTURE.md) para detalhes técnicos.
 
 ## 7. Funcionalidades fora do MVP (backlog — ver [ROADMAP.md](ROADMAP.md))
 

@@ -17,6 +17,8 @@ Comece por [README.md](../README.md) (visão geral) e [PRD.md](PRD.md) (o que o 
 - **`gastos-casa-lake.vercel.app` (link que aparece no campo "website" do GitHub) é lixo residual, não um deploy ativo** — verificado em 2026-07-04: a conta Vercel do usuário não tem nenhum projeto cadastrado e a URL retorna 404. Se você achar esse link em algum lugar, ignore/remova — não é uma fonte de verdade.
 - **Banco de dados verificado ao vivo via Supabase API** (não só lido do código): projeto `REDACTED_PROJECT_REF` (`macedodoti's Project`), status `ACTIVE_HEALTHY`, Postgres 17.6, região `us-west-2`, tabela `expenses` com 24 linhas em 2026-07-04. Schema bate exatamente com o documentado em [DATA_MODEL.md](DATA_MODEL.md).
 - **Nova feature (2026-07-04): "quem deve a quem" + confirmação de pagador.** Adicionados os campos `paid_by`, `payer_confirmation`, `payer_confirmed_at` (migração `add_paid_by_confirmation_fields` já aplicada em produção). Lógica completa documentada em [DATA_MODEL.md, seções 4 e 5](DATA_MODEL.md) e decisão registrada em [DECISIONS.md D7](DECISIONS.md). Publicada e testada de ponta a ponta com login real em produção (`gastos-casa1.netlify.app`) — confirmado funcionando pelo usuário em 2026-07-04.
+- **Exportação em PDF + tela "📊 Análise" (KPIs), commitadas localmente mas ainda não enviadas ao GitHub em 2026-07-04.** Ver [PRD.md, seção 6](PRD.md) e [ARCHITECTURE.md, seção 9](ARCHITECTURE.md#9-tela-de-análise-kpis).
+- **Existe um `PRODUCT.md` na raiz do repo agora** (fora de `/docs`, por exigência do skill Impeccable, que espera esse arquivo nesse local específico). Contém personalidade visual, público e anti-referências — consulte antes de qualquer mudança visual futura, em vez de reabrir essa conversa com o usuário do zero.
 
 ## Decisões já tomadas (não reabrir sem motivo novo)
 
@@ -50,7 +52,7 @@ git log --oneline -20
 
 ## Próximos passos recomendados
 
-Ver lista priorizada em [PROGRESS.md](PROGRESS.md#próximos-passos-sugeridos) e o plano de fases em [ROADMAP.md](ROADMAP.md). Resumo: primeiro corrigir o `README.md` desatualizado, depois implementar Supabase Auth.
+Ver lista priorizada em [PROGRESS.md](PROGRESS.md#próximos-passos-sugeridos) e o plano de fases em [ROADMAP.md](ROADMAP.md). Resumo: enviar ao GitHub os commits pendentes (PDF/CSV e tela de Análise), depois seguir para Supabase Auth (D2).
 
 ## Ao terminar uma etapa de trabalho
 

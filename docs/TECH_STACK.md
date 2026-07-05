@@ -11,7 +11,9 @@
 | Storage de comprovantes (atual) | Base64 embutido na coluna `receipt` | Herdado do Firebase. Funciona, mas infla o tamanho de cada linha (~50-270KB por comprovante) e é lido mesmo quando a imagem não é exibida. |
 | Storage de comprovantes (planejado) | Supabase Storage | Resolve o problema acima guardando apenas uma URL na tabela. Não implementado ainda — ver [ROADMAP.md](ROADMAP.md). |
 | Hospedagem | GitHub Pages ou Netlify | Decisão confirmada: continuar estático. Não há necessidade de Vercel/Render porque não existe servidor Node/API própria para rodar — hospedar em uma plataforma com build de framework seria desnecessário. |
-| CDN de dependências | jsDelivr (`@supabase/supabase-js@2` via `<script>`) | Evita `npm install`/bundler para uma única dependência. |
+| CDN de dependências | jsDelivr (`@supabase/supabase-js@2` e `chart.js@4` via `<script>`) | Evita `npm install`/bundler — mesmo padrão de carregamento para qualquer biblioteca nova, mantendo o app como arquivo único sem build. |
+| Gráficos (tela de Análise) | Chart.js 4 (CDN) | Biblioteca leve, sem dependência de framework, suficiente para os 3 KPIs (donut, linha, barras horizontais) sem escrever renderização de gráfico na mão. |
+| Contexto de design | `PRODUCT.md` (raiz do repo) | Gerado com o skill Impeccable ao redesenhar a tela de Análise — documenta personalidade visual, público e anti-referências, para manter consistência em futuras mudanças de UI sem reabrir a conversa toda vez. |
 | Controle de versão | Git + GitHub | Padrão. |
 
 ## O que **não** está no stack (e por quê)

@@ -75,9 +75,11 @@ supabase.from('expenses').delete().eq('id', id)
 - Cria um novo registro para o mês seguinte a partir de um gasto com `recorrente = true`, reaproveitando descrição/valor/categoria/targets.
 - Protegido no banco pelo `UNIQUE INDEX` em (`created_by`, `description`, `due_date`) `WHERE recorrente = true` — uma tentativa de duplicata retorna erro de violação de unicidade.
 
-### 8. Exportar CSV
+### 8. Exportar CSV ou PDF
 
-- Operação 100% client-side: monta uma string CSV a partir de `allExpenses` já carregado em memória e dispara download via `Blob`. Não é uma chamada ao Supabase.
+- Ambas são operações 100% client-side — nenhuma chamada ao Supabase.
+- **CSV** (`exportCSV()`): monta uma string a partir de `getFiltered()` e dispara download via `Blob`. Coluna "Valor" usa `fmtBRL()` (ex: `"R$ 15,00"`), consistente com o resto da tela.
+- **PDF** (`exportPDF()`): monta um relatório em HTML (resumo do mês, "quem deve a quem" via `calcDividas()`, e um cartão por lançamento agrupado por status) numa nova janela e aciona `window.print()` — o usuário escolhe "Salvar como PDF" no destino de impressão. Sem biblioteca externa. Se o navegador bloquear o pop-up, mostra um toast pedindo para liberar.
 
 ### 9. Confirmar ou rejeitar "quem pagou de fato"
 

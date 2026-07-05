@@ -19,6 +19,8 @@
 - **"Quem deve a quem" (`calcDividas`)**: cálculo de dívida líquida mensal entre moradores, com netting de dívidas cruzadas e detalhamento por lançamento (`openDividaDetalhe`) para qualquer pessoa poder conferir a conta.
 - **Confirmação de "quem pagou de fato" (`paid_by`)**: campo novo separado de `created_by`, com fluxo de pendência/aprovação/rejeição (`confirmarPagador`, tela "🔔 Pendências"). Migração `add_paid_by_confirmation_fields` aplicada em produção em 2026-07-04 (backfill não afetou os 24 lançamentos existentes).
 - Commits `0958e99` (docs) e `990db87` (feature) enviados ao GitHub e publicados no Netlify em 2026-07-04. **Teste de ponta a ponta com login real feito e confirmado funcionando pelo usuário.**
+- **Exportação em PDF** (`exportPDF()`) e correção do formato de moeda na coluna "Valor" do CSV (usava número cru, agora usa `fmtBRL()`). Commits `a793090` (docs) e `d800ce8` (feature), ainda não enviados ao GitHub.
+- **Tela "📊 Análise" (KPIs)**: gasto por categoria, tendência de 6 meses e ranking por pessoa × categoria, com Chart.js via CDN. Redesenhada com o skill Impeccable para visual "fintech" (donut com total central, legenda customizada, badge de variação, barras horizontais) em vez do padrão genérico de biblioteca — gerou `PRODUCT.md` na raiz do repo. Testada com dados simulados (valores conferem, sem vazamento de canvas ao trocar de mês, responsiva no mobile, sem erros de console). Ainda não commitada.
 
 ## Em progresso / pendente de decisão de implementação
 
