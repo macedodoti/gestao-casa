@@ -125,6 +125,7 @@
 
   .summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-bottom: 28px; }
   .summary-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 18px; }
+  .summary-card canvas { max-width: 100%; }
   .summary-card .label { font-size: 0.78rem; color: var(--text2); text-transform: uppercase; letter-spacing: .05em; margin-bottom: 6px; }
   .summary-card .value { font-size: 1.5rem; font-weight: 700; }
   .summary-card .sub { font-size: 0.78rem; color: var(--text2); margin-top: 3px; }
@@ -133,6 +134,33 @@
   .val-leandro  { color: var(--leandro);  }
   .val-caroline { color: var(--caroline); }
   .val-adriana  { color: var(--adriana);  }
+
+  /* ── Tela de Análise ────────────────────────────────────────────────────── */
+  .analise-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; margin-bottom: 28px; }
+  .analise-card { display: flex; flex-direction: column; }
+  .analise-card-full { grid-column: 1 / -1; }
+  .analise-card-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 6px; }
+
+  .analise-donut-row { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+  .analise-donut-wrap { position: relative; width: 148px; height: 148px; flex-shrink: 0; }
+  .analise-donut-wrap .donut-total { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; pointer-events: none; }
+  .analise-donut-wrap .donut-total .valor { font-size: 1.05rem; font-weight: 700; color: var(--text); line-height: 1.2; }
+  .analise-donut-wrap .donut-total .rotulo { font-size: 0.62rem; color: var(--text2); text-transform: uppercase; letter-spacing: .04em; }
+
+  .analise-legenda { flex: 1; min-width: 160px; display: flex; flex-direction: column; gap: 9px; }
+  .analise-legenda-item { display: flex; align-items: center; gap: 8px; font-size: 0.82rem; }
+  .analise-legenda-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+  .analise-legenda-nome { color: var(--text2); flex: 1; }
+  .analise-legenda-valor { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .analise-legenda-pct { color: var(--text2); font-size: 0.74rem; min-width: 34px; text-align: right; font-variant-numeric: tabular-nums; }
+
+  .analise-delta { font-size: 0.78rem; font-weight: 600; padding: 3px 9px; border-radius: 999px; font-variant-numeric: tabular-nums; }
+  .analise-delta.up { color: var(--red); background: rgba(239,83,80,.14); }
+  .analise-delta.down { color: var(--green); background: rgba(76,175,80,.14); }
+  .analise-delta.flat { color: var(--text2); background: var(--surface2); }
+
+  .analise-chart-box { position: relative; height: 220px; }
+  .analise-chart-box-tall { height: 280px; }
 
   .month-nav { display: flex; align-items: center; gap: 10px; }
   .month-nav button { background: var(--surface2); border: 1px solid var(--border); color: var(--text); border-radius: 6px; padding: 5px 10px; cursor: pointer; font-size: 1rem; }
@@ -338,32 +366,70 @@
         <input type="text" id="filter-search" style="padding:6px 10px;font-size:.82rem;width:140px;border-radius:7px;" placeholder="Buscar..." oninput="applyFilters()">
         <button class="btn-sm btn-outline" id="btn-proximos" onclick="openProximosModal()" title="Vencimentos nos próximos 30 dias">📆 Próximos<span class="badge-count" id="proximos-badge" style="display:none"></span></button>
         <button class="btn-sm btn-outline" id="btn-pendencias" onclick="openPendenciasModal()" title="Lançamentos que apontam você como quem pagou, aguardando sua confirmação" style="display:none">🔔 Pendências<span class="badge-count" id="pendencias-badge" style="display:none"></span></button>
+        <button class="btn-sm btn-outline" id="btn-analise" onclick="toggleAnaliseView()" title="Ver análise gráfica do mês">📊 Análise</button>
         <button class="btn-sm btn-outline" id="btn-marcar-tudo" onclick="marcarTudoPago()" title="Marcar todos os itens filtrados como pagos" style="display:none">✔ Pagar todos</button>
         <button class="btn-sm btn-outline" onclick="exportCSV()" title="Exportar mês para CSV">⬇ CSV</button>
         <button class="btn-sm btn-outline" onclick="exportPDF()" title="Exportar mês para PDF">⬇ PDF</button>
       </div>
     </div>
 
-    <div class="summary-grid" id="summary-grid"></div>
+    <div id="tabela-view">
+      <div class="summary-grid" id="summary-grid"></div>
 
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>Vencimento</th>
-            <th>Descrição</th>
-            <th>Valor</th>
-            <th>Cobrado de</th>
-            <th>Status</th>
-            <th>Comprovante</th>
-            <th>Ações</th>
-          </tr>
-        </thead>
-        <tbody id="expenses-tbody"></tbody>
-      </table>
-      <div class="empty-state" id="empty-state" style="display:none">
-        <div class="icon">📋</div>
-        <div>Nenhum gasto encontrado para este mês.</div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Vencimento</th>
+              <th>Descrição</th>
+              <th>Valor</th>
+              <th>Cobrado de</th>
+              <th>Status</th>
+              <th>Comprovante</th>
+              <th>Ações</th>
+            </tr>
+          </thead>
+          <tbody id="expenses-tbody"></tbody>
+        </table>
+        <div class="empty-state" id="empty-state" style="display:none">
+          <div class="icon">📋</div>
+          <div>Nenhum gasto encontrado para este mês.</div>
+        </div>
+      </div>
+    </div>
+
+    <div id="analise-view" style="display:none">
+      <div class="analise-grid">
+        <div class="summary-card analise-card">
+          <div class="label">Gasto por Categoria</div>
+          <div class="analise-donut-row">
+            <div class="analise-donut-wrap">
+              <canvas id="chart-categoria"></canvas>
+              <div class="donut-total" id="donut-categoria-total">
+                <div class="valor"></div>
+                <div class="rotulo">no mês</div>
+              </div>
+            </div>
+            <div class="analise-legenda" id="legenda-categoria"></div>
+          </div>
+        </div>
+
+        <div class="summary-card analise-card">
+          <div class="analise-card-head">
+            <div class="label">Tendência Mensal</div>
+            <div class="analise-delta" id="tendencia-delta"></div>
+          </div>
+          <div class="analise-chart-box">
+            <canvas id="chart-tendencia"></canvas>
+          </div>
+        </div>
+
+        <div class="summary-card analise-card analise-card-full">
+          <div class="label">Ranking por Pessoa e Categoria</div>
+          <div class="analise-chart-box analise-chart-box-tall">
+            <canvas id="chart-ranking"></canvas>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -555,6 +621,8 @@
 
 <!-- Supabase SDK -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<!-- Chart.js (tela de Análise) -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
 
 <script>
 // ── SUPABASE CONFIG ────────────────────────────────────────────────────────────
@@ -778,6 +846,16 @@ function goToToday() {
   renderAll();
 }
 
+// ── TELA DE ANÁLISE (KPIs) ───────────────────────────────────────────────────────
+let analiseAtiva = false;
+function toggleAnaliseView() {
+  analiseAtiva = !analiseAtiva;
+  document.getElementById('tabela-view').style.display = analiseAtiva ? 'none' : '';
+  document.getElementById('analise-view').style.display = analiseAtiva ? '' : 'none';
+  document.getElementById('btn-analise').classList.toggle('btn-primary', analiseAtiva);
+  if (analiseAtiva) renderAnalise();
+}
+
 // ── FILTERS ────────────────────────────────────────────────────────────────────
 function getFiltered() {
   const who    = document.getElementById('filter-who')?.value || '';
@@ -819,6 +897,7 @@ function renderAll() {
   const filtered = getFiltered();
   renderSummary(filtered);
   renderTable(filtered);
+  if (analiseAtiva) renderAnalise();
 }
 
 // Gastos do mês em exibição, sem os filtros de pessoa/status/categoria/busca
@@ -875,6 +954,179 @@ function calcDividas(expenses) {
     });
   });
   return resultado;
+}
+
+// ── GRÁFICOS DA TELA DE ANÁLISE (Chart.js) ──────────────────────────────────────
+// Paleta derivada do tema existente: mesmas cores já usadas nas tags de categoria
+// da tabela (.tag-moradia etc.) e nas variáveis --leandro/--caroline/--adriana —
+// nenhuma cor nova é introduzida, só reaproveitada (ver PRODUCT.md, princípio 2).
+const CATEGORIAS = ['Moradia','Alimentação','Serviços','Transporte','Saúde','Lazer','Outros'];
+const CATEGORIA_CORES = {
+  Moradia: '#7986cb', Alimentação: '#66bb6a', Serviços: '#ffa726',
+  Transporte: '#29b6f6', Saúde: '#ef5350', Lazer: '#ab47bc', Outros: '#9e9e9e',
+};
+let chartCategoria = null, chartTendencia = null, chartRanking = null;
+
+const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const corCss = (nome) => getComputedStyle(document.documentElement).getPropertyValue(`--${nome}`).trim();
+
+function renderAnalise() {
+  renderChartCategoria();
+  renderChartTendencia();
+  renderChartRanking();
+}
+
+function renderChartCategoria() {
+  const expenses = getMonthExpenses();
+  const totals = Object.fromEntries(CATEGORIAS.map(c => [c, 0]));
+  expenses.forEach(e => { totals[e.categoria || 'Outros'] = (totals[e.categoria || 'Outros'] || 0) + e.value; });
+
+  const labels = CATEGORIAS.filter(c => totals[c] > 0).sort((a, b) => totals[b] - totals[a]);
+  const data   = labels.map(c => totals[c]);
+  const cores  = labels.map(c => CATEGORIA_CORES[c]);
+  const total  = data.reduce((s, v) => s + v, 0);
+
+  document.querySelector('#donut-categoria-total .valor').textContent = fmtBRL(total);
+
+  const legenda = document.getElementById('legenda-categoria');
+  legenda.innerHTML = labels.length ? labels.map((c, i) => `
+    <div class="analise-legenda-item">
+      <span class="analise-legenda-dot" style="background:${cores[i]}"></span>
+      <span class="analise-legenda-nome">${esc(c)}</span>
+      <span class="analise-legenda-valor">${fmtBRL(data[i])}</span>
+      <span class="analise-legenda-pct">${total ? Math.round(data[i] / total * 100) : 0}%</span>
+    </div>`).join('') : '<div style="color:var(--text2);font-size:.82rem;">Sem lançamentos no mês.</div>';
+
+  if (chartCategoria) chartCategoria.destroy();
+  chartCategoria = new Chart(document.getElementById('chart-categoria'), {
+    type: 'doughnut',
+    data: { labels, datasets: [{ data, backgroundColor: cores, borderColor: corCss('surface'), borderWidth: 3, hoverOffset: 6 }] },
+    options: {
+      cutout: '72%',
+      animation: reduceMotion() ? false : { duration: 700, easing: 'easeOutQuart' },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: corCss('surface2'), titleColor: corCss('text'), bodyColor: corCss('text'), borderColor: corCss('border'), borderWidth: 1, padding: 10,
+          callbacks: { label: ctx => `${ctx.label}: ${fmtBRL(ctx.raw)} (${total ? Math.round(ctx.raw / total * 100) : 0}%)` }
+        }
+      }
+    }
+  });
+}
+
+// Janela de 6 meses ancorada no mês em exibição (viewMonth/viewYear), não em "hoje"
+// — assim navegar de mês na tela também desloca a tendência, mantendo os 3 KPIs
+// consistentes entre si dentro da mesma tela de Análise.
+function renderChartTendencia() {
+  const meses = [];
+  for (let i = 5; i >= 0; i--) {
+    let m = viewMonth - i, y = viewYear;
+    if (m < 0) { m += 12; y -= 1; }
+    meses.push({ m, y });
+  }
+  const totals = meses.map(({ m, y }) => allExpenses.reduce((sum, e) => {
+    const dueStr = e.dueDate || calcDueDate(e.date) || e.date;
+    const d = new Date(dueStr + 'T00:00:00');
+    return (d.getFullYear() === y && d.getMonth() === m) ? sum + e.value : sum;
+  }, 0));
+  const labels = meses.map(({ m, y }) => `${MONTHS_PT[m].slice(0, 3)}/${String(y).slice(2)}`);
+
+  // Badge de variação vs mês anterior — mesma leitura "delta" de apps financeiros.
+  const atual = totals[totals.length - 1], anterior = totals[totals.length - 2];
+  const deltaEl = document.getElementById('tendencia-delta');
+  if (anterior > 0) {
+    const pct = Math.round((atual - anterior) / anterior * 100);
+    deltaEl.className = 'analise-delta ' + (pct > 0 ? 'up' : pct < 0 ? 'down' : 'flat');
+    deltaEl.textContent = `${pct > 0 ? '▲' : pct < 0 ? '▼' : '—'} ${Math.abs(pct)}% vs mês anterior`;
+  } else {
+    deltaEl.className = 'analise-delta flat';
+    deltaEl.textContent = 'sem base de comparação';
+  }
+
+  const canvas = document.getElementById('chart-tendencia');
+  const gradiente = canvas.getContext('2d').createLinearGradient(0, 0, 0, 220);
+  gradiente.addColorStop(0, 'rgba(92,107,192,.35)');
+  gradiente.addColorStop(1, 'rgba(92,107,192,0)');
+
+  if (chartTendencia) chartTendencia.destroy();
+  chartTendencia = new Chart(canvas, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [{
+        label: 'Total gasto', data: totals,
+        borderColor: corCss('accent2'), backgroundColor: gradiente,
+        pointBackgroundColor: corCss('accent2'), pointBorderColor: corCss('surface'), pointBorderWidth: 2, pointRadius: 4, pointHoverRadius: 6,
+        tension: 0.35, fill: true,
+      }]
+    },
+    options: {
+      animation: reduceMotion() ? false : { duration: 700, easing: 'easeOutQuart' },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: corCss('surface2'), titleColor: corCss('text'), bodyColor: corCss('text'), borderColor: corCss('border'), borderWidth: 1, padding: 10,
+          callbacks: { label: ctx => fmtBRL(ctx.raw) }
+        }
+      },
+      scales: {
+        y: { grid: { color: corCss('border') }, ticks: { color: corCss('text2'), callback: v => fmtBRL(v) } },
+        x: { grid: { display: false }, ticks: { color: corCss('text2') } }
+      }
+    }
+  });
+}
+
+function renderChartRanking() {
+  const expenses = getMonthExpenses();
+  const pessoas  = ['Leandro', 'Caroline', 'Adriana'];
+  const matrix   = Object.fromEntries(pessoas.map(p => [p, Object.fromEntries(CATEGORIAS.map(c => [c, 0]))]));
+
+  expenses.forEach(e => {
+    const targets = (Array.isArray(e.targets) ? e.targets : [e.targets]).filter(p => VALID_USERS.has(p));
+    if (!targets.length) return;
+    const share = e.value / targets.length;
+    targets.forEach(p => { matrix[p][e.categoria || 'Outros'] += share; });
+  });
+
+  // Ordena categorias pela maior soma entre as 3 pessoas — destaca onde o dinheiro
+  // concentra primeiro (leitura tipo Pareto), em vez de ordem alfabética arbitrária.
+  const totalPorCategoria = CATEGORIAS.map(c => pessoas.reduce((s, p) => s + matrix[p][c], 0));
+  const labels = CATEGORIAS
+    .map((c, i) => ({ c, total: totalPorCategoria[i] }))
+    .filter(x => x.total > 0)
+    .sort((a, b) => b.total - a.total)
+    .map(x => x.c);
+
+  const datasets = pessoas.map(p => ({
+    label: p,
+    data: labels.map(c => matrix[p][c]),
+    backgroundColor: corCss(p.toLowerCase()),
+    borderRadius: 4, borderSkipped: false,
+    maxBarThickness: 22,
+  }));
+
+  if (chartRanking) chartRanking.destroy();
+  chartRanking = new Chart(document.getElementById('chart-ranking'), {
+    type: 'bar',
+    data: { labels, datasets },
+    options: {
+      indexAxis: 'y',
+      animation: reduceMotion() ? false : { duration: 700, easing: 'easeOutQuart' },
+      plugins: {
+        legend: { position: 'top', align: 'end', labels: { color: corCss('text2'), boxWidth: 10, boxHeight: 10, usePointStyle: true, pointStyle: 'circle' } },
+        tooltip: {
+          backgroundColor: corCss('surface2'), titleColor: corCss('text'), bodyColor: corCss('text'), borderColor: corCss('border'), borderWidth: 1, padding: 10,
+          callbacks: { label: ctx => `${ctx.dataset.label}: ${fmtBRL(ctx.raw)}` }
+        }
+      },
+      scales: {
+        x: { grid: { color: corCss('border') }, ticks: { color: corCss('text2'), callback: v => fmtBRL(v) } },
+        y: { grid: { display: false }, ticks: { color: corCss('text') } }
+      }
+    }
+  });
 }
 
 function renderSummary(expenses) {
