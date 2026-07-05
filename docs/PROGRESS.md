@@ -18,10 +18,11 @@
 - Verificação ao vivo do deploy (Netlify, único ativo) e do banco (Supabase, `expenses` com 24 linhas) direto pelas APIs, não só pelo código — link `gastos-casa-lake.vercel.app` identificado como lixo residual (404, sem projeto na conta Vercel).
 - **"Quem deve a quem" (`calcDividas`)**: cálculo de dívida líquida mensal entre moradores, com netting de dívidas cruzadas e detalhamento por lançamento (`openDividaDetalhe`) para qualquer pessoa poder conferir a conta.
 - **Confirmação de "quem pagou de fato" (`paid_by`)**: campo novo separado de `created_by`, com fluxo de pendência/aprovação/rejeição (`confirmarPagador`, tela "🔔 Pendências"). Migração `add_paid_by_confirmation_fields` aplicada em produção em 2026-07-04 (backfill não afetou os 24 lançamentos existentes).
+- Commits `0958e99` (docs) e `990db87` (feature) enviados ao GitHub e publicados no Netlify em 2026-07-04. **Teste de ponta a ponta com login real feito e confirmado funcionando pelo usuário.**
 
 ## Em progresso / pendente de decisão de implementação
 
-- **Teste de ponta a ponta da feature de confirmação de pagador** ainda não foi feito com login real no app (só validado isoladamente via console/preview). Antes de considerar 100% pronta, testar o fluxo completo: lançar apontando outra pessoa → ver pendência no perfil dela → aprovar/rejeitar → conferir que a dívida aparece/some corretamente.
+- Nenhuma tarefa em andamento no momento — próximo trabalho depende de priorização (ver [ROADMAP.md](ROADMAP.md)).
 
 ## Bloqueado
 
