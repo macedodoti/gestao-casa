@@ -1,119 +1,62 @@
-# Gastos da Casa
+# Gestão de Casa
 
-Sistema web para controle de gastos compartilhados entre moradores. Front-end puro (HTML + CSS + JavaScript) com Firebase Firestore como banco de dados em tempo real.
+Sistema web para controle de gastos compartilhados entre moradores. Front-end puro (HTML + CSS + JavaScript, arquivo único) com **Supabase (PostgreSQL)** como banco de dados em tempo real.
 
----
+## Documentação
 
-## Stack
+Toda a documentação detalhada está em [`/docs`](docs/):
 
-- **Front-end:** HTML + CSS + JavaScript (sem frameworks)
-- **Banco:** Firebase Firestore (NoSQL, tempo real)
-- **Autenticação:** Client-side com senhas em SHA-256
+| Arquivo | Conteúdo |
+|---|---|
+| [PRD.md](docs/PRD.md) | Problema, usuários, funcionalidades, regras de negócio |
+| [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Como o sistema funciona por dentro |
+| [TECH_STACK.md](docs/TECH_STACK.md) | Tecnologias escolhidas e motivo |
+| [DATA_MODEL.md](docs/DATA_MODEL.md) | Tabela `expenses`, campos, regras de dados |
+| [API.md](docs/API.md) | Operações contra o Supabase (equivalente a endpoints) |
+| [PROGRESS.md](docs/PROGRESS.md) | O que já foi feito, pendências, próximos passos |
+| [HANDOFF.md](docs/HANDOFF.md) | Ponto de partida para quem assume o projeto |
+| [DECISIONS.md](docs/DECISIONS.md) | Decisões técnicas e o porquê |
+| [SETUP.md](docs/SETUP.md) | Rodar localmente, configurar Supabase, deploy |
+| [ROADMAP.md](docs/ROADMAP.md) | MVP, versão 1, versão 2, melhorias futuras |
+
+Auditoria técnica da migração Firebase → Supabase (já concluída): [SUPABASE_MIGRATION_PLAN.md](SUPABASE_MIGRATION_PLAN.md).
+
+## Stack (resumo)
+
+- **Front-end:** HTML + CSS + JavaScript (sem frameworks, sem build)
+- **Banco:** Supabase / PostgreSQL
+- **Autenticação:** hash SHA-256 client-side (migração para Supabase Auth planejada — ver [DECISIONS.md](docs/DECISIONS.md))
 - **Hospedagem:** GitHub Pages, Netlify ou qualquer CDN estático
-
----
 
 ## Funcionalidades
 
-- Login por usuário com proteção contra brute-force (5 tentativas / bloqueio de 5 min)
+- Login por usuário com proteção contra brute-force (5 tentativas / bloqueio de 15 min)
 - Lançamento de gastos individuais ou divididos entre moradores
-- Comprovante por foto (comprimido e salvo no Firestore)
-- Marcar gasto como pago / a pagar
-- Filtro por mês, pessoa, status e busca por texto
+- Categorias e formas de pagamento (Cartão de Crédito, Débito, VR, Dinheiro)
+- Vencimento por data de corte (dia 15) ou imediato, conforme a forma de pagamento
+- Comprovante por foto (comprimido, salvo na própria linha do banco)
+- Marcar gasto como pago / a pagar (individual ou em lote)
+- Recorrência mensal
+- Filtro por mês, pessoa, status, categoria e busca por texto
+- Exportar lançamentos em CSV
 - Resumo financeiro por morador
 - Perfil visitante (somente leitura)
 
----
+## Rodando localmente
 
-## Configuração
+Veja o passo a passo completo em [SETUP.md](docs/SETUP.md). Resumo:
 
-### 1. Firebase
-
-Crie um projeto no [Firebase Console](https://console.firebase.google.com) e ative o **Firestore**.
-
-Edite o bloco `firebaseConfig` no topo do `<script>` em `index.html` com os dados do seu projeto.
-
-### 2. Regras do Firestore
-
-No Console Firebase → **Firestore → Regras**, publique as regras abaixo para proteger o banco:
-
-```
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    match /expenses/{docId} {
-      allow read: if true;
-      allow create: if request.resource.data.keys().hasAll(['desc','value','date','createdBy','targets','paid'])
-                   && request.resource.data.desc is string
-                   && request.resource.data.desc.size() <= 500
-                   && request.resource.data.value is number
-                   && request.resource.data.value > 0
-                   && request.resource.data.value <= 1000000
-                   && request.resource.data.createdBy in ['Leandro','Caroline','Adriana']
-                   && request.resource.data.paid in ['open','paid']
-                   && request.resource.data.targets is list
-                   && request.resource.data.targets.size() >= 1
-                   && request.resource.data.targets.size() <= 3;
-      allow update: if resource.data.createdBy in ['Leandro','Caroline','Adriana']
-                   && request.resource.data.createdBy == resource.data.createdBy;
-      allow delete: if resource.data.createdBy in ['Leandro','Caroline','Adriana'];
-    }
-  }
-}
-```
-
-### 3. Usuários e senhas
-
-Os usuários estão definidos em `index.html` no objeto `USERS`. As senhas são armazenadas como **hashes SHA-256** — nunca em texto puro.
-
-Para trocar a senha de um usuário, gere o hash da nova senha e substitua o valor `pwHash` correspondente:
-
-**PowerShell:**
-```powershell
-$b = [Text.Encoding]::UTF8.GetBytes('NovaSenha')
-([Security.Cryptography.SHA256]::Create().ComputeHash($b) | ForEach-Object { $_.ToString('x2') }) -join ''
-```
-
-**Linux / macOS:**
 ```bash
-echo -n 'NovaSenha' | sha256sum
+npx serve .
 ```
-
-> Os usuários padrão são: `Leandro`, `Caroline`, `Adriana` (leitura/escrita) e `Guest` (somente leitura).
-> As senhas iniciais **não estão listadas aqui** — consulte o responsável pelo sistema.
-
----
-
-## Deploy
-
-Basta hospedar o `index.html` em qualquer serviço estático:
-
-- **GitHub Pages:** ative nas configurações do repositório (Settings → Pages)
-- **Netlify:** arraste a pasta para [netlify.com/drop](https://app.netlify.com/drop)
-
-Não é necessário build nem servidor.
-
----
-
-## Segurança
-
-| Proteção | Status |
-|---|---|
-| Senhas em hash SHA-256 (não texto puro) | ✅ |
-| Brute-force: bloqueio após 5 tentativas | ✅ |
-| Validação de dados vindos do Firestore (XSS) | ✅ |
-| Regras de segurança no Firestore | ✅ (configurar manualmente) |
-| Content Security Policy (CSP) | ✅ |
-
-**Limitação inerente ao front-end puro:** o Firebase config (API key, project ID) fica visível no código cliente. Isso é normal e esperado para apps Firebase — a segurança real é garantida pelas **Firestore Security Rules**, que validam e restringem todas as operações no servidor.
-
----
 
 ## Estrutura
 
 ```
 .
-├── index.html    # Aplicação completa (HTML + CSS + JS)
+├── index.html                     # Aplicação completa (HTML + CSS + JS)
+├── SUPABASE_MIGRATION_PLAN.md     # Auditoria da migração Firebase → Supabase
+├── docs/                          # Documentação completa do produto e arquitetura
 ├── .gitignore
 └── README.md
 ```
