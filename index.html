@@ -340,6 +340,7 @@
         <button class="btn-sm btn-outline" id="btn-pendencias" onclick="openPendenciasModal()" title="Lançamentos que apontam você como quem pagou, aguardando sua confirmação" style="display:none">🔔 Pendências<span class="badge-count" id="pendencias-badge" style="display:none"></span></button>
         <button class="btn-sm btn-outline" id="btn-marcar-tudo" onclick="marcarTudoPago()" title="Marcar todos os itens filtrados como pagos" style="display:none">✔ Pagar todos</button>
         <button class="btn-sm btn-outline" onclick="exportCSV()" title="Exportar mês para CSV">⬇ CSV</button>
+        <button class="btn-sm btn-outline" onclick="exportPDF()" title="Exportar mês para PDF">⬇ PDF</button>
       </div>
     </div>
 
@@ -1311,7 +1312,7 @@ function exportCSV() {
       e.date,
       e.desc,
       e.categoria || 'Outros',
-      String(e.value).replace('.',','),
+      fmtBRL(e.value),
       targets.join(' + '),
       e.paid ? 'Pago' : 'A pagar',
       e.recorrente ? 'Sim' : 'Não',
@@ -1324,6 +1325,113 @@ function exportCSV() {
   const a    = document.createElement('a');
   a.href = url; a.download = `gestao-casa-${MONTHS_PT[viewMonth]}-${viewYear}.csv`;
   a.click(); URL.revokeObjectURL(url);
+}
+
+// Export em PDF via impressão do navegador (sem biblioteca externa): monta uma
+// janela com um relatório completo (resumo + detalhamento por item, um "cartão"
+// por lançamento em vez de tabela apertada) e aciona window.print(), onde o
+// usuário escolhe "Salvar como PDF" no destino da impressão.
+function exportPDF() {
+  const rows = getFiltered();
+  const totalGeral   = rows.reduce((s, e) => s + e.value, 0);
+  const totalAberto  = rows.filter(e => !e.paid).reduce((s, e) => s + e.value, 0);
+  const totalPago    = totalGeral - totalAberto;
+
+  const porPessoa = { Leandro: 0, Caroline: 0, Adriana: 0 };
+  rows.forEach(e => {
+    const targets = (Array.isArray(e.targets) ? e.targets : [e.targets]).filter(p => VALID_USERS.has(p));
+    if (!targets.length) return;
+    const share = e.value / targets.length;
+    targets.forEach(p => { if (porPessoa[p] !== undefined) porPessoa[p] += share; });
+  });
+
+  const dividas = calcDividas(getMonthExpenses());
+
+  const abertos = rows.filter(e => !e.paid);
+  const pagos   = rows.filter(e => e.paid);
+
+  const cartaoItem = (e) => {
+    const targets = (Array.isArray(e.targets) ? e.targets : [e.targets]).filter(p => VALID_USERS.has(p));
+    const share = targets.length ? e.value / targets.length : e.value;
+    const dueStr = e.dueDate || calcDueDate(e.date) || e.date;
+    const pagadorLinha = e.paidBy && e.paidBy !== e.createdBy
+      ? `<div class="linha">Pago por: <strong>${esc(e.paidBy)}</strong> ${e.payerConfirmation === 'pending' ? '<span class="tag-pendente">aguardando confirmação</span>' : ''}</div>`
+      : '';
+    return `
+    <div class="item ${e.paid ? 'item-pago' : 'item-aberto'}">
+      <div class="item-topo">
+        <div class="item-desc">${esc(e.desc)}${e.recorrente ? ' <span class="badge">🔁 recorrente</span>' : ''}</div>
+        <div class="item-valor">${fmtBRL(e.value)}</div>
+      </div>
+      <div class="item-detalhe">
+        <div class="linha">Categoria: <strong>${esc(e.categoria || 'Outros')}</strong> · Forma de pagamento: <strong>${esc(e.paymentMethod || 'Cartão de Crédito')}</strong></div>
+        <div class="linha">Data do gasto: <strong>${fmtDate(e.date)}</strong> · Vencimento: <strong>${fmtDate(dueStr)}</strong></div>
+        <div class="linha">Lançado por: <strong>${esc(e.createdBy)}</strong></div>
+        ${pagadorLinha}
+        <div class="linha">Dividido entre: <strong>${targets.map(p => `${p} (${fmtBRL(share)})`).join(', ')}</strong></div>
+        <div class="linha">Status: <strong>${e.paid ? 'Pago ✔' : 'A pagar'}</strong></div>
+        ${e.notes ? `<div class="linha">Observações: ${esc(e.notes)}</div>` : ''}
+      </div>
+    </div>`;
+  };
+
+  const secaoItens = (titulo, lista) => !lista.length ? '' : `
+    <h2>${titulo} (${lista.length})</h2>
+    ${lista.map(cartaoItem).join('')}`;
+
+  const secaoDividas = !dividas.length ? '' : `
+    <h2>💰 Quem deve a quem</h2>
+    <div class="resumo-box">
+      ${dividas.map(d => `<div class="linha">${d.de} deve <strong>${fmtBRL(d.valor)}</strong> para ${d.para}</div>`).join('')}
+    </div>`;
+
+  const html = `<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="UTF-8">
+<title>Gestão de Casa — ${MONTHS_PT[viewMonth]} ${viewYear}</title>
+<style>
+  body { font-family: Arial, Helvetica, sans-serif; color: #1a1a1a; padding: 28px; max-width: 780px; margin: 0 auto; }
+  h1 { font-size: 20px; margin-bottom: 2px; }
+  h2 { font-size: 15px; margin: 22px 0 10px; border-bottom: 2px solid #333; padding-bottom: 4px; }
+  .sub { color: #666; font-size: 12px; margin-bottom: 18px; }
+  .resumo-grid { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+  .resumo-box { border: 1px solid #ccc; border-radius: 8px; padding: 10px 14px; font-size: 13px; flex: 1; min-width: 140px; background: #fafafa; }
+  .resumo-box .label { color: #666; font-size: 11px; text-transform: uppercase; margin-bottom: 3px; }
+  .resumo-box .valor { font-size: 16px; font-weight: bold; }
+  .item { border: 1px solid #ddd; border-radius: 8px; padding: 10px 14px; margin-bottom: 8px; page-break-inside: avoid; }
+  .item-aberto { border-left: 4px solid #e0a300; }
+  .item-pago { border-left: 4px solid #2e8b45; }
+  .item-topo { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
+  .item-desc { font-weight: bold; font-size: 14px; }
+  .item-valor { font-weight: bold; font-size: 14px; }
+  .item-detalhe { font-size: 12px; color: #333; }
+  .linha { margin-bottom: 3px; }
+  .badge { font-size: 11px; font-weight: normal; color: #666; }
+  .tag-pendente { font-size: 10px; color: #a35b00; border: 1px solid #e0a300; border-radius: 4px; padding: 1px 5px; margin-left: 4px; }
+  @media print { .item { break-inside: avoid; } }
+</style></head>
+<body>
+  <h1>Gestão de Casa — ${MONTHS_PT[viewMonth]} ${viewYear}</h1>
+  <div class="sub">${rows.length} lançamento(s) · exportado em ${fmtDate(new Date().toISOString().split('T')[0])}</div>
+
+  <div class="resumo-grid">
+    <div class="resumo-box"><div class="label">Total do mês</div><div class="valor">${fmtBRL(totalGeral)}</div></div>
+    <div class="resumo-box"><div class="label">A pagar</div><div class="valor">${fmtBRL(totalAberto)}</div></div>
+    <div class="resumo-box"><div class="label">Pago</div><div class="valor">${fmtBRL(totalPago)}</div></div>
+  </div>
+  <div class="resumo-grid">
+    ${['Leandro','Caroline','Adriana'].map(p => `<div class="resumo-box"><div class="label">${p}</div><div class="valor">${fmtBRL(porPessoa[p])}</div></div>`).join('')}
+  </div>
+
+  ${secaoDividas}
+  ${secaoItens('A pagar', abertos)}
+  ${secaoItens('Pagos', pagos)}
+</body></html>`;
+
+  const win = window.open('', '_blank');
+  if (!win) { showToast('Permita pop-ups para exportar em PDF.', 'error'); return; }
+  win.document.write(html);
+  win.document.close();
+  win.onload = () => win.print();
 }
 
 function openProximosModal() {
