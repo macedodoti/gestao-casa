@@ -623,12 +623,12 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <!-- Chart.js (tela de Análise) -->
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
+<!-- Configuração local (Supabase URL/key, usuários) — não versionada, ver config.example.js -->
+<script src="config.js"></script>
 
 <script>
 // ── SUPABASE CONFIG ────────────────────────────────────────────────────────────
-// TODO: substitua pelos valores do seu projeto em https://supabase.com/dashboard
-const SUPABASE_URL  = 'https://REDACTED_PROJECT_REF.supabase.co';
-const SUPABASE_ANON = 'REDACTED_SUPABASE_ANON_KEY';
+// SUPABASE_URL, SUPABASE_ANON e USERS vêm de config.js (ver config.example.js)
 try {
   window.supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
 } catch(e) {
@@ -637,16 +637,6 @@ try {
 }
 
 // ── CONSTANTS ──────────────────────────────────────────────────────────────────
-// Senhas armazenadas como SHA-256. Para trocar uma senha, gere o hash da nova senha
-// e substitua o valor abaixo. Exemplo (PowerShell):
-//   $b = [Text.Encoding]::UTF8.GetBytes('NovaSenha'); ([Security.Cryptography.SHA256]::Create().ComputeHash($b) | %{ $_.ToString('x2') }) -join ''
-const USERS = {
-  Leandro:  { pwHash: 'REDACTED_PWHASH', badge: 'badge-leandro',  readonly: false },
-  Caroline: { pwHash: 'REDACTED_PWHASH', badge: 'badge-caroline', readonly: false },
-  Adriana:  { pwHash: 'REDACTED_PWHASH', badge: 'badge-adriana',  readonly: false },
-  Guest:    { pwHash: 'REDACTED_PWHASH', badge: 'badge-guest',     readonly: true  },
-};
-
 // Nomes válidos vindos do Firestore — qualquer outro valor é rejeitado no render
 const VALID_USERS = new Set(['Leandro', 'Caroline', 'Adriana']);
 

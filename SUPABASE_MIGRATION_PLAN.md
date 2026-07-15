@@ -204,8 +204,8 @@ CREATE POLICY "Escrita pelo criador"
 ```javascript
 // PROBLEMA
 const USERS = {
-  Leandro:  { pwHash: 'REDACTED_PWHASH', ... },
-  Caroline: { pwHash: 'REDACTED_PWHASH', ... },
+  Leandro:  { pwHash: '<sha256-hash>', ... },
+  Caroline: { pwHash: '<sha256-hash>', ... },
   // ...
 };
 ```

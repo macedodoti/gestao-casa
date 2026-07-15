@@ -47,6 +47,7 @@ Auditoria técnica da migração Firebase → Supabase (já concluída): [SUPABA
 Veja o passo a passo completo em [SETUP.md](docs/SETUP.md). Resumo:
 
 ```bash
+cp config.example.js config.js   # preencha com suas credenciais Supabase
 npx serve .
 ```
 
@@ -55,8 +56,14 @@ npx serve .
 ```
 .
 ├── index.html                     # Aplicação completa (HTML + CSS + JS)
+├── config.example.js              # Template de configuração (Supabase URL/key, usuários)
+├── config.js                      # Configuração local com credenciais reais (não versionado)
 ├── SUPABASE_MIGRATION_PLAN.md     # Auditoria da migração Firebase → Supabase
 ├── docs/                          # Documentação completa do produto e arquitetura
 ├── .gitignore
 └── README.md
 ```
+
+## Autor
+
+Desenvolvido por **Leandro Macedo** — [LinkedIn](https://www.linkedin.com/in/leandro-macedo-dba/)

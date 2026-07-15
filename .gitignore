@@ -2,6 +2,9 @@
 .env
 .env.*
 
+# Configuração local (credenciais Supabase, hashes de senha)
+config.js
+
 # Deploy / plataformas
 .vercel
 .netlify

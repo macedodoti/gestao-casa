@@ -18,18 +18,19 @@ python -m http.server 8080
 
 ## Configurando o Supabase
 
-O projeto já aponta para uma instância Supabase configurada diretamente em `index.html` (constantes `SUPABASE_URL` e `SUPABASE_ANON`, próximo à linha 520). Para rodar contra seu próprio projeto Supabase:
+O projeto usa um arquivo `config.js` (não versionado — está no `.gitignore`) para as credenciais do Supabase e os usuários. Para rodar localmente:
 
-1. Crie um projeto em [supabase.com/dashboard](https://supabase.com/dashboard).
-2. No SQL Editor, rode o schema completo (tabela `expenses`, tipos, índices, RLS) descrito em [SUPABASE_MIGRATION_PLAN.md, seção 4](../SUPABASE_MIGRATION_PLAN.md#4-schema-sql-completo-para-supabase).
-3. Em Database → Replication, habilite Realtime para a tabela `expenses` (ou rode `ALTER PUBLICATION supabase_realtime ADD TABLE expenses;`).
-4. Copie a `Project URL` e a `anon public key` (Settings → API) e substitua `SUPABASE_URL`/`SUPABASE_ANON` em `index.html`.
+1. Copie o template: `cp config.example.js config.js` (Windows: `copy config.example.js config.js`).
+2. Crie um projeto em [supabase.com/dashboard](https://supabase.com/dashboard).
+3. No SQL Editor, rode o schema completo (tabela `expenses`, tipos, índices, RLS) descrito em [SUPABASE_MIGRATION_PLAN.md, seção 4](../SUPABASE_MIGRATION_PLAN.md#4-schema-sql-completo-para-supabase).
+4. Em Database → Replication, habilite Realtime para a tabela `expenses` (ou rode `ALTER PUBLICATION supabase_realtime ADD TABLE expenses;`).
+5. Copie a `Project URL` e a `anon public key` (Settings → API) e preencha `SUPABASE_URL`/`SUPABASE_ANON` em `config.js`.
 
-Não há `.env` — por ser um app 100% client-side sem build, as configurações ficam diretamente no HTML. Isso é aceitável para uma `anon key` (ela é pública por design); a proteção real dos dados deve vir das políticas de RLS no Postgres, não de esconder essa chave.
+`index.html` carrega `config.js` via `<script>` antes do script principal. Isso é aceitável para uma `anon key` (ela é pública por design, feita para rodar no navegador); a proteção real dos dados deve vir das políticas de RLS no Postgres, não de esconder essa chave — mas mesmo assim ela não deve ir para um repositório público, daí o `config.js` ficar fora do controle de versão.
 
 ## Usuários e senhas
 
-Os 4 usuários (Leandro, Caroline, Adriana, Guest) são definidos no objeto `USERS` dentro de `index.html`, com a senha salva como hash SHA-256.
+Os 4 usuários (Leandro, Caroline, Adriana, Guest) são definidos no objeto `USERS` dentro de `config.js`, com a senha salva como hash SHA-256.
 
 Para trocar a senha de um usuário, gere o hash da nova senha e substitua o valor `pwHash` correspondente:
 
